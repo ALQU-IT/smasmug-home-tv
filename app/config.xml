@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://tvhome.local/samsung" version="1.0.0" viewmodes="maximized">
+    <!-- The package id must be exactly 10 letters and digits. -->
+    <tizen:application id="TVHomeS001.home" package="TVHomeS001" required_version="6.0"/>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+    <name>TV Home</name>
+    <author>TV Home contributors</author>
+    <access origin="*" subdomains="true"/>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+    <!-- All public level: no Partner certificate, no root. -->
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.info"/>
+    <tizen:privilege name="http://tizen.org/privilege/packagemanager.info"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.window"/>
+    <tizen:profile name="tv-samsung"/>
+    <!-- The photo page. Started by the Home page itself, so it needs no on-boot (that would need a Partner certificate). -->
+    <tizen:service id="TVHomeS001.svc">
+        <tizen:content src="service/main.js"/>
+        <tizen:name>TV Home photos</tizen:name>
+        <tizen:description>The photo page for phones on the home network.</tizen:description>
+    </tizen:service>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="enable"
+                   encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

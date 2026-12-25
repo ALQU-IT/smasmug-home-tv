@@ -1,0 +1,106 @@
+/* TV Home's look, from the LG version. Written for Chromium 76 (Tizen 6.0):
+   no `inset`, no flex `gap`, no aspect-ratio. Only transform and opacity move,
+   and the frosted glass is a small blurred copy of the photo (photos.js), not
+   a live backdrop blur, which TV graphics chips are slow at. */
+@font-face { font-family: "TV Home"; font-weight: 200; src: url("fonts/InterDisplay-ExtraLight.woff2") format("woff2"); }
+@font-face { font-family: "TV Home"; font-weight: 400; src: url("fonts/InterDisplay-Regular.woff2") format("woff2"); }
+@font-face { font-family: "TV Home"; font-weight: 600; src: url("fonts/InterDisplay-SemiBold.woff2") format("woff2"); }
+:root {
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --edge: rgba(255, 255, 255, .24);
+  --muted: rgba(255, 255, 255, .74);
+}
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #fff;
+  font-family: "TV Home", "SamsungOne", "Samsung One", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; transform-origin: 0 0; }
+
+/* --- photos: cross-fading, slowly drifting --------------------------------- */
+.bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: center / cover no-repeat;
+  opacity: 0; transition: opacity 1.8s ease; will-change: opacity, transform; }
+.bg.on { opacity: 1; }
+.bg.drift { animation: drift 40s linear forwards; }
+.drawer-open .bg { animation-play-state: paused; }
+@keyframes drift { from { transform: scale(1); } to { transform: scale(1.08); } }
+.shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: opacity .6s ease;
+  background: radial-gradient(ellipse 70% 60% at 0% 0%, rgba(0,0,0,.45), transparent),
+    linear-gradient(180deg, rgba(0,0,0,.25) 0%, transparent 30%, transparent 52%, rgba(0,0,0,.6) 100%); }
+.photo-only .shade { opacity: 0; }
+
+/* --- clock, greeting, date --------------------------------------------------- */
+header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgba(0,0,0,.3); transition: opacity .4s ease; }
+.clock { font-size: 190px; font-weight: 200; letter-spacing: -4px; line-height: 1; margin-left: -10px; font-feature-settings: "tnum"; }
+.greet { font-size: 46px; font-weight: 600; margin-top: 26px; line-height: 1.2; }
+.date { font-size: 30px; color: var(--muted); margin-top: 8px; }
+.drawer-open header, .photo-only header { opacity: 0; }
+
+/* --- dock ---------------------------------------------------------------------- */
+.dock-wrap { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; transition: transform .55s var(--ease), opacity .4s ease; }
+.drawer-open .dock-wrap { transform: translateY(70px); opacity: 0; }
+.photo-only .dock-wrap { transform: translateY(140px); opacity: 0; }
+.dock { position: relative; display: inline-block; padding: 30px 46px; vertical-align: bottom; }
+.glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 48px; overflow: hidden; background: #333; }
+.glass::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 48px;
+  background: rgba(255,255,255,.15); box-shadow: inset 0 0 0 1px var(--edge); }
+.frost { position: absolute; width: 1920px; height: 1080px; display: block; }
+.row { position: relative; display: flex; }
+.row .tile + .tile { margin-left: var(--gap); }
+.more { position: absolute; left: 0; right: 0; top: 100%; margin-top: 62px; font-size: 22px; font-weight: 600; opacity: .8;
+  display: flex; align-items: center; justify-content: center; }
+.more svg { width: 26px; height: 26px; margin-right: 8px; }
+
+/* --- tiles --------------------------------------------------------------------- */
+.tile { position: relative; width: var(--w); height: var(--h); flex: none; cursor: pointer; transition: transform .28s var(--ease); }
+.face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: var(--r); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: #2a2a30; }
+.tile::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.tile::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r); opacity: 0;
+  box-shadow: inset 0 0 0 3px #fff, 0 18px 36px rgba(0,0,0,.5); transition: opacity .2s ease; pointer-events: none; }
+.face img { display: block; max-width: 64%; max-height: 74%; object-fit: contain; }
+.face.fill img { max-width: 100%; max-height: none; height: 100%; }
+.face.plain img { border-radius: 14%; }
+.face svg { width: 100%; height: 100%; display: block; }
+.word { padding: 0 8%; font-weight: 600; line-height: 1.12; text-align: center; overflow: hidden; max-height: 86%; font-size: calc(var(--h) * var(--fs, .22)); }
+.label { position: absolute; left: 50%; top: 100%; margin-top: 22px; transform: translateX(-50%); white-space: nowrap;
+  font-size: 25px; font-weight: 600; opacity: 0; transition: opacity .22s ease; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.dock .label { margin-top: 44px; }
+.tile.focus { transform: translateY(-8px) scale(1.08); z-index: 3; }
+.tile.focus::after, .tile.focus .label { opacity: 1; }
+.tile.lifted { animation: wiggle .32s ease-in-out infinite alternate; }
+.tile.lifted::after { box-shadow: inset 0 0 0 4px #ffd34d, 0 30px 50px rgba(0,0,0,.6); }
+@keyframes wiggle { from { transform: translateY(-12px) scale(1.1) rotate(-1.4deg); } to { transform: translateY(-12px) scale(1.1) rotate(1.4deg); } }
+
+/* --- All apps -------------------------------------------------------------------- */
+.drawer { --w: 204px; --h: 122px; --r: 22px; position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
+  transform: translateY(100%); visibility: hidden; transition: transform .6s var(--ease), visibility 0s .6s; will-change: transform; background: #15151a; }
+.drawer-open .drawer { transform: none; visibility: visible; transition: transform .6s var(--ease), visibility 0s; }
+.drawer .frost { left: 0; top: 0; }
+.drawer-dim { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: rgba(12,12,16,.55); }
+.drawer-scroll { position: absolute; left: 112px; top: 96px; width: 1700px; transition: transform .45s var(--ease); }
+.drawer h2 { margin: 0 0 34px; font-size: 30px; font-weight: 600; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(7, var(--w)); grid-gap: 70px 42px; margin-bottom: 84px; }
+.hidden-grid .tile:not(.focus) .face { opacity: .45; }
+.address { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; box-sizing: border-box; padding-top: 72px; text-align: center;
+  font-size: 22px; color: rgba(255,255,255,.72); white-space: pre; background: linear-gradient(180deg, rgba(12,12,16,0), rgba(12,12,16,.8)); }
+
+/* --- options menu (hold OK) -------------------------------------------------------- */
+.menu-back { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 8; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.35); opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility 0s .22s; }
+.menu-back.show { opacity: 1; visibility: visible; transition: opacity .22s ease; }
+.menu { width: 640px; box-sizing: border-box; padding: 34px; border-radius: 34px; background: rgba(28,28,34,.95); box-shadow: inset 0 0 0 1px var(--edge), 0 40px 100px rgba(0,0,0,.5);
+  transform: scale(.94); transition: transform .26s var(--ease); }
+.menu-back.show .menu { transform: none; }
+.menu-head { display: flex; align-items: center; margin-bottom: 26px; }
+.menu-icon { --h: 90px; --r: 18px; width: 150px; height: 90px; flex: none; position: relative; margin-right: 26px; }
+.menu-text { min-width: 0; }
+.menu-title { font-size: 34px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-sub { font-size: 21px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+.menu-item { font-size: 28px; font-weight: 600; line-height: 64px; padding: 0 26px; border-radius: 18px; margin-top: 6px; cursor: pointer; }
+.menu-item.focus { background: #fff; color: #111; }
+
+/* --- toast --------------------------------------------------------------------------- */
+.toast { position: absolute; left: 50%; top: 54px; transform: translate(-50%, -30px); opacity: 0; padding: 16px 34px; border-radius: 99px; z-index: 10;
+  background: rgba(20,20,24,.92); box-shadow: inset 0 0 0 1px var(--edge); font-size: 26px; font-weight: 600; white-space: nowrap;
+  transition: opacity .3s ease, transform .4s var(--ease); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast small { font-size: 22px; font-weight: 400; color: var(--muted); margin-left: 18px; }
+.toast small:empty { display: none; }

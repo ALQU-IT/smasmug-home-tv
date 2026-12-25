@@ -1,0 +1,89 @@
+# TV Home for Samsung TVs
+
+The calm Home screen of [TV Home for LG](https://github.com/lg-home-slideshow/lg-webos-tv-home)
+as an app for Samsung TVs: your photos, the clock, and your apps in a dock.
+
+![Home](docs/home.jpg)
+![All apps](docs/all-apps.jpg)
+
+- Install it with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung).
+- Put it on the remote's Home button with [Vetro](https://github.com/andrearicci93/vetro).
+  Without Vetro it is an app you open.
+
+Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
+**Not yet tried on a real TV** - see [What is tested](#what-is-tested).
+
+## Install
+
+1. On the TV: open **Apps**, type **12345**, switch **Developer Mode** on, set **Host PC IP** to your computer's
+   address and restart the TV.
+2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.0.0.wgt`](dist/TV-Home-1.0.0.wgt). Or on the command line:
+   `apps2samsung-cli install dist/TV-Home-1.0.0.wgt --tv <tv-ip>`
+3. Open **TV Home** on the TV once.
+
+## Put it on the Home button
+
+1. Open Vetro's dashboard: `http://<tv-ip>:8099`.
+2. **Vetro UI → Launcher**: turn the Vetro launcher off if it is on, choose another app, and pick **TV Home**.
+
+Leave **Let TV Home control Vetro** off. TV Home does not need it, and it would give the app root rights.
+Vetro needs **Host PC IP** at `127.0.0.1`; to install an update, set it to your computer's address and back afterwards.
+Samsung's Home stays one press away: the **Samsung Home** tile in All apps.
+
+## Remote
+
+| Key | What it does |
+|---|---|
+| ◀ ▶ | move along the dock |
+| **OK** | open the app or input |
+| **hold OK** | move, add to / remove from the dock, hide |
+| ▼ | All apps (▲ or Back to return) |
+| ▲ | photos only (◀ ▶ change the photo; ▼, OK or Back to return) |
+
+The **TV Home** tile in All apps has the clock format, moving photos on/off, and a way out of a forgotten password.
+
+## Photos, names and password
+
+Open the address at the bottom of All apps (`http://<tv-ip>:8651`) on your phone: add, reorder and remove photos,
+set the seconds per photo, the name in the greeting, the names of the HDMI inputs ("PS5"), and a password.
+<img src="docs/photo-page.jpg" alt="The photo page on a phone" width="300">
+
+Until you add photos, the TV shows four built-in pictures. Up to 200 photos, 400 MB in all.
+
+Without a password, anyone on your home network can use that page. It can only manage photos and these settings, other
+websites cannot use it, and nothing leaves your home.
+
+## What is different from the LG version
+
+- **No Uninstall** in the options: a Samsung app may not do that without root. Use Samsung's Apps or Vetro.
+- **Input names** are set on the phone page; Samsung does not tell apps the names from its Source menu.
+- **Icons**: tiles use the app's own icon where the TV lets it be read, otherwise its name on a colour.
+
+## What is tested
+
+`npm test` drives the Home screen with the remote's keys against a stand-in for Samsung's API, together with the real
+photo service and phone page. It also ran on Chromium 76 and Node.js 12, the generation in Tizen 6 TVs, and Vetro's own
+check accepts the app as a custom launcher. Only a real TV can show: installing and signing, the icons, switching
+to HDMI, starting the photo service, and how smoothly it runs.
+
+## Development
+
+```bash
+npm run demo     # the photo service on this computer; open app/index.html in a browser for the Home screen
+npm run build    # dist/TV-Home-<version>.wgt (version: app/config.xml)
+npm test         # needs Playwright
+```
+
+| | |
+|---|---|
+| `app/app.js` | dock, All apps, options, remote |
+| `app/tv.js` | everything that talks to the TV |
+| `app/photos.js` | background photos and the frosted glass |
+| `app/service/main.js` | the photo service and phone page (`app/photos-ui/`) |
+
+## Credits
+
+Design, photo page and photo service: [TV Home for LG](https://github.com/lg-home-slideshow/lg-webos-tv-home) (MIT).
+How Samsung TVs list apps, icons and inputs: [Settle](https://github.com/SherrySingh03/settle) (MIT).
+Font: [Inter](https://github.com/rsms/inter) (OFL, `app/fonts/LICENSE-Inter.txt`). [MIT](LICENSE) licence.
+Not affiliated with Samsung.

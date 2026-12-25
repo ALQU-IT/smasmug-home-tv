@@ -1,0 +1,11 @@
+{
+  "name": "tv-home-samsung",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.js",
+    "demo": "node app/service/main.js --dev",
+    "test": "node tests/service.test.js && node tests/home.test.js"
+  }
+}

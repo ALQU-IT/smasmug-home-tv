@@ -1,0 +1,3 @@
+dist/*.zip
+dev-data/
+node_modules/

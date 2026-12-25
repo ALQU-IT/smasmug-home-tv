@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>TV Home</title>
+<!--
+  TV Home for Samsung TVs: the Home screen of TV Home for LG
+  (github.com/lg-home-slideshow/lg-webos-tv-home) as a Tizen web app.
+
+  Drawn at 1920 x 1080 and scaled to the window. In a browser on a computer it
+  shows a demo list: arrows, Enter = OK, Esc = Back, hold Enter = options.
+-->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div class="bg" id="bgA"></div>
+  <div class="bg" id="bgB"></div>
+  <div class="shade"></div>
+
+  <header>
+    <div class="clock" id="clock"></div>
+    <div class="greet" id="greet"></div>
+    <div class="date" id="date"></div>
+  </header>
+
+  <div class="dock-wrap" id="dockWrap">
+    <div class="dock" id="dock">
+      <div class="glass"><canvas class="frost" id="dockFrost" width="480" height="270"></canvas></div>
+      <div class="row" id="dockRow"></div>
+    </div>
+    <div class="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>All apps</div>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <canvas class="frost" id="drawerFrost" width="480" height="270"></canvas>
+    <div class="drawer-dim"></div>
+    <div class="drawer-scroll" id="drawerScroll">
+      <h2>Apps</h2>
+      <div class="grid" id="gridApps"></div>
+      <h2>Inputs</h2>
+      <div class="grid" id="gridInputs"></div>
+      <h2>Hidden</h2>
+      <div class="grid hidden-grid" id="gridHidden"></div>
+    </div>
+    <div class="address" id="address"></div>
+  </div>
+
+  <div class="menu-back" id="menuBack">
+    <div class="menu" id="menu">
+      <div class="menu-head"><div class="menu-icon" id="menuIcon"></div><div class="menu-text"><div class="menu-title" id="menuTitle"></div><div class="menu-sub" id="menuSub"></div></div></div>
+      <div id="menuList"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span id="toastText"></span><small id="toastSub"></small></div>
+</div>
+
+<script src="brands.js"></script>
+<script src="demo.js"></script>
+<script src="tv.js"></script>
+<script src="photos.js"></script>
+<script src="app.js"></script>
+<!-- Newer TVs start a service through this module; older ones ignore it. -->
+<script type="module">import { Service } from 'wrt:service'; window.WrtService = Service;</script>
+</body>
+</html>

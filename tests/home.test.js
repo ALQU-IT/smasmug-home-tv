@@ -1,0 +1,155 @@
+// The Home screen in Chromium, driven by the remote's keys, against a stand-in
+// for the TV's Tizen API and the real photo service.
+//   node tests/home.test.js [folder for screenshots]
+'use strict';
+const assert = require('assert').strict, fs = require('fs'), os = require('os'), path = require('path'), { spawn, execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+const SHOTS = process.argv[2], data = fs.mkdtempSync(path.join(os.tmpdir(), 'tvhome-'));
+const PAGE = 'file://' + path.join(__dirname, '../app/index.html');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// What the TV answers. Kept: launched apps, the chosen source, the service start.
+function fakeTizen(o) {
+  const app = (id, name, show, iconPath) => ({ id, name, packageId: id.split('.')[0], iconPath: iconPath || '', show: show !== false });
+  const log = window.LOG = { launched: [], source: null, service: [] };
+  window.INSTALLED = [app('TVHomeS001.home', 'TV Home'), app('org.tizen.netflix-app', 'Netflix'), app('9Ur5IzDKqV.TizenYouTube', 'YouTube'),
+    app('com.samsung.tv.cobalt-yt', 'com.samsung.tv.cobalt-yt', false), app('rJeHak5zRg.Spotify', 'Spotify', true, o.icon), app('MCmYXNxgcu.DisneyPlus', 'Disney+'),
+    app('AprZAARz4r.Jellyfin', 'Jellyfin'), app('org.tizen.browser', 'browser'), app('com.samsung.tv.store', 'store', false), app('com.samsung.tv.csfs', 'csfs', false),
+    app('vetrotvapp.app', 'Vetro'), app('klciSQIYEM.ContinueWatchingService', 'Plex Service'), app('com.samsung.tv.adplayer', 'Ads'), app('abcdefghij.Hidden', 'Background', false),
+    app('aaaaaaaaaa.One', 'Alpha', true, o.generic), app('bbbbbbbbbb.Two', 'Beta', true, o.generic), app('cccccccccc.Weather', 'Weather Channel')];
+  window.tizen = {
+    ApplicationControl: function (op, u, m, c, data) { this.data = data; }, ApplicationControlData: function (k, v) { this.key = k; this.value = v; },
+    application: {
+      getCurrentApplication: () => ({ appInfo: { id: 'TVHomeS001.home', packageId: 'TVHomeS001' } }),
+      getAppsInfo: (ok, no) => o.appsFail-- > 0 ? no(new Error('busy')) : setTimeout(() => ok(window.INSTALLED), 20),
+      launch: (id, ok, no) => id === 'com.samsung.tv.home.media' || id === window.REFUSE ? no(new Error('NotFoundError')) : (log.launched.push(id), ok()),
+      launchAppControl: (c, id, ok) => { log.service.push([id, c.data[0].key, c.data[0].value[0]]); ok(); }
+    },
+    package: { setPackageInfoEventListener: l => { window.PKG = l; }, getPackageInfo: (id, ok, no) => no(new Error('no')) },
+    systeminfo: { getPropertyValue: (p, ok, no) => p === 'VIDEOSOURCE' ? ok({ connected: [{ type: 'HDMI', number: 1 }, { type: 'TV', number: 1 }], disconnected: [{ type: 'HDMI', number: 2 }] }) : p === 'WIFI_NETWORK' ? ok({ ipAddress: '192.168.1.50' }) : no(new Error('no')) },
+    tvwindow: { setSource: (s, ok, no, type) => { log.source = s.type + s.number + type; ok(); } },
+    time: { getTimeFormat: () => 'h:m:s' }
+  };
+}
+(async () => {
+  const icon = path.join(data, 'spotify.png'), generic = path.join(data, 'generic.png'), user = path.join(data, 'mine.jpg');
+  execFileSync('convert', ['-size', '512x423', 'xc:#101418', '-fill', '#1ed760', '-draw', 'circle 256,211 256,90', icon]);
+  execFileSync('convert', ['-size', '256x256', 'gradient:red-blue', generic]);
+  execFileSync('convert', ['-size', '3000x2000', 'gradient:#204060-#e0a060', user]);
+  const service = spawn(process.env.TV_NODE || 'node', [path.join(__dirname, '../app/service/main.js'), '--dev', '--data', data]);
+  await new Promise(ok => service.stdout.on('data', d => /http:/.test(d) && ok()));
+  const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-GB' }); ctx.setDefaultTimeout(8000);
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => { if (!/wrt:service/.test(e.message)) errors.push(e.message); });
+    await page.clock.install({ time: new Date('2026-12-25T21:46:10') }); await page.clock.resume();
+    await page.addInitScript(fakeTizen, { icon, generic, appsFail: 1 });
+    const key = async (code, ms) => { await page.evaluate(c => { const e = new Event('keydown', { bubbles: true, cancelable: true }); e.keyCode = c; document.dispatchEvent(e); }, code); if (ms) await wait(ms);
+      await page.evaluate(c => { const e = new Event('keyup', { bubbles: true }); e.keyCode = c; document.dispatchEvent(e); }, code); if (code === 13) await wait(200); };
+    const L = 37, U = 38, R = 39, D = 40, OK = 13, BACK = 10009, HOLD = 800;
+    const dock = () => page.$$eval('#dockRow .label', a => a.map(x => x.textContent)), grid = id => page.$$eval('#' + id + ' .label', a => a.map(x => x.textContent));
+    const focus = () => page.$eval('.tile.focus .label', x => x.textContent), menu = () => page.$$eval('.menu-back.show .menu-item', a => a.map(x => x.textContent));
+    const toast = () => page.$eval('#toast', x => x.textContent), log = () => page.evaluate(() => window.LOG);
+    const pick = async text => { const i = (await menu()).indexOf(text); assert.ok(i >= 0, text + ' in ' + await menu()); const at = await page.$$eval('.menu-item', a => a.findIndex(x => x.classList.contains('focus'))); for (let k = at; k < i; k++) await key(D); await key(OK); };
+    const shot = async n => { if (SHOTS) { await wait(2600); await page.screenshot({ path: path.join(SHOTS, n + '.jpg'), quality: 90, type: 'jpeg' }); } };
+
+    // The TV is still busy (the first answer fails): the dock is never empty, then the apps come.
+    await page.goto(PAGE);
+    assert.deepEqual(await dock(), ['TV Home']);
+    await page.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 6);
+    assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet']);
+    assert.deepEqual(await grid('gridApps'), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet', 'Vetro', 'Apps', 'Alpha', 'Beta', 'Weather Channel', 'Samsung Home', 'TV Home']);
+    assert.deepEqual(await grid('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2']);
+    assert.equal(await page.textContent('#clock'), '21:46'); assert.equal(await page.textContent('#greet'), 'Good evening');
+    assert.equal(await page.textContent('#date'), 'Friday 25 December');
+    // Icons: one with its own background fills the tile; the TV's stand-in picture does not count.
+    await page.waitForSelector('#dockRow .tile:nth-child(4) .face.fill img');
+    await wait(300);
+    assert.equal(await page.$$eval('#gridApps .face img', a => a.length), 1, 'only Spotify has a real icon');
+
+    assert.deepEqual(await page.evaluate(() => APPS[1].ids), ['com.samsung.tv.cobalt-yt', '9Ur5IzDKqV.TizenYouTube']);
+
+    // The service answers this page's key.
+    await page.waitForFunction(() => /Photos {2}http/.test(document.getElementById('address').textContent));
+
+    // Moving and opening; a repeated or paired OK while held opens the options, not the app.
+    await key(R); await key(R); await key(R); assert.equal(await focus(), 'Spotify'); await shot('home');
+    await key(OK); assert.deepEqual((await log()).launched, ['rJeHak5zRg.Spotify']); assert.equal(await page.textContent('#toastText'), 'Opening Spotify');
+    for (let i = 0; i < 9; i++) { await page.evaluate(() => ['keydown', 'keyup'].forEach(t => { const e = new Event(t); e.keyCode = 13; document.dispatchEvent(e); })); await wait(100); }
+    await wait(200);
+    assert.deepEqual(await menu(), ['Move', 'Remove from dock', 'Hide', 'Cancel']); await shot('options');
+    await pick('Move'); await key(L); await key(L); await key(L); await key(L);
+    assert.deepEqual((await dock()).slice(0, 3), ['Spotify', 'Netflix', 'YouTube']);
+    await key(OK); assert.equal((await log()).launched.length, 1, 'dropping a tile opens nothing');
+
+    // A refused start says so.
+    await page.evaluate(() => { window.REFUSE = 'rJeHak5zRg.Spotify'; }); await key(OK); assert.match(await toast(), /Could not open Spotify/); await page.evaluate(() => { window.REFUSE = ''; });
+
+    // All apps: hide, show again, add to the dock.
+    await key(D); assert.equal(await focus(), 'Netflix'); await shot('all-apps');
+    await key(D); assert.equal(await focus(), 'Apps'); await key(R); await key(OK, HOLD); await pick('Hide');
+    assert.deepEqual(await grid('gridHidden'), ['Alpha']);
+    for (let i = 0; i < 4; i++) await key(D); assert.equal(await focus(), 'Alpha'); await key(OK, HOLD); await pick('Show again');
+    assert.deepEqual(await grid('gridHidden'), []);
+    assert.equal(await focus(), 'HDMI 2'); await key(L); await key(OK, HOLD); await pick('Add to dock'); await key(L); await key(OK);
+    assert.deepEqual(await dock(), ['Spotify', 'Netflix', 'YouTube', 'Disney+', 'Jellyfin', 'HDMI 1', 'Internet']);
+    await key(OK); assert.equal((await log()).source, 'HDMI1MAIN'); assert.equal((await log()).launched.pop(), 'org.tizen.tv-viewer');
+
+    // Samsung's Home: the first of its ids that starts.
+    await key(D); await page.evaluate(() => { drawerIndex = drawerList().findIndex(t => t.name === 'Samsung Home'); focus(); }); await key(OK); assert.equal((await log()).launched.pop(), 'com.samsung.tv.csfs');
+    await key(BACK); await key(U); assert.ok(await page.evaluate(() => document.body.classList.contains('photo-only'))); await shot('photos-only'); await key(R); await key(OK); assert.equal(await page.evaluate(() => area), 'dock');
+
+    // The phone: a photo, the names. The Home screen takes them by itself.
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true })).newPage();
+    phone.on('pageerror', e => errors.push('phone: ' + e.message));
+    phone.on('dialog', d => d.accept());
+    await phone.goto('http://127.0.0.1:8651/');
+    await phone.setInputFiles('#file', [user, path.join(__dirname, '../app/photos/03-dusk.jpg')]);
+    await phone.waitForFunction(() => document.querySelectorAll('.deck-card').length === 2);
+    await phone.fill('#name', 'Sam'); await phone.fill('#in1', 'PS5'); await phone.click('#settings .save');
+    await page.waitForFunction(() => document.getElementById('greet').textContent === 'Good evening, Sam', null, { timeout: 9000 });
+    assert.ok((await dock()).includes('PS5 · HDMI 1'));
+    await page.waitForFunction(() => /\/tv\/photo/.test(document.querySelector('.bg.on').style.backgroundImage));
+    const size = await phone.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = '/photos/' + photos[0].name; }));
+    assert.deepEqual(size, [2080, 1387]);
+    await phone.fill('#pw', 'secret1'); await phone.click('#pwform .save'); await phone.waitForSelector('#pw-remove:not([hidden])');
+    if (SHOTS) { await phone.waitForSelector('.deck-card.current'); await wait(2500); await phone.screenshot({ path: path.join(SHOTS, 'phone.jpg'), fullPage: true, type: 'jpeg', quality: 88 }); }
+
+    // TV Home's own menu: the clock, and the way out of a forgotten password.
+    await page.waitForFunction(() => CONFIG.password === true, null, { timeout: 9000 });
+    await key(D); await page.evaluate(() => { drawerIndex = drawerList().indexOf(OWN); focus(); }); await key(OK);
+    assert.deepEqual(await menu(), ['Clock: 24-hour', 'Moving photos: on', 'Remove photo page password', 'Close']); await shot('settings');
+    await key(OK); assert.equal(await page.textContent('#clock'), '9:46'); assert.equal((await menu())[0], 'Clock: 12-hour'); await key(OK);
+    await pick('Remove photo page password'); await page.waitForFunction(() => CONFIG.password === false);
+
+    // Home pressed again, and coming back from an app: always the dock. A new app shows up, a missing one keeps its place.
+    await page.evaluate(() => window.dispatchEvent(new Event('appcontrol'))); assert.equal(await page.evaluate(() => area), 'dock');
+    const before = await dock();
+    await page.evaluate(() => { window.NETFLIX = APPS_(); function APPS_() { const i = window.INSTALLED.findIndex(a => /netflix/.test(a.id)); return window.INSTALLED.splice(i, 1)[0]; } window.INSTALLED.push({ id: 'dddddddddd.New', name: 'New App', packageId: 'dddddddddd', show: true }); window.PKG.oninstalled(); });
+    await wait(200); assert.ok((await grid('gridApps')).includes('New App')); assert.ok(!(await dock()).includes('Netflix'));
+    await key(OK, HOLD); await pick('Move'); await key(R); await key(OK);
+    await page.evaluate(() => { window.INSTALLED.push(window.NETFLIX); window.PKG.onupdated(); }); await wait(200);
+    assert.ok((await dock()).includes('Netflix'), 'Netflix is back in the dock'); assert.equal((await dock()).length, before.length);
+    const saved = await dock();
+    await page.reload(); await wait(400); assert.deepEqual(await dock(), saved, 'the dock is kept');
+    assert.equal(await page.textContent('#greet'), 'Good evening, Sam');
+
+    // The service goes away: Home keeps working and starts it again, with its key.
+    await page.waitForFunction(() => linked === true, null, { timeout: 9000 });
+    service.kill(); await wait(300);
+    for (let i = 0; i < 3; i++) { await page.evaluate(() => heartbeat()); await wait(200); }   // three without an answer
+    await page.waitForFunction(() => window.LOG.service.length > 0, null, { timeout: 40000 });
+    const [id, k, v] = (await log()).service[0]; assert.equal(id, 'TVHomeS001.svc'); assert.equal(k, 'tvhome_key'); assert.match(v, /^[0-9a-f]{32}$/);
+    await key(R); assert.ok(await focus());
+
+    // As demo in a plain browser, and with twelve apps in the dock.
+    const demo = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await demo.goto(PAGE); await demo.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 6);
+    await demo.evaluate(() => { setDock(tiles().slice(0, 12).map(t => t.key)); render(); });
+    const box = await demo.$eval('#dock', d => { const r = d.getBoundingClientRect(); return [r.left, r.right]; }); assert.ok(box[0] >= 60 && box[1] <= 1220, 'twelve tiles fit: ' + box);
+    if (SHOTS) { await wait(2500); await demo.screenshot({ path: path.join(SHOTS, 'twelve.jpg'), type: 'jpeg' }); }
+    assert.deepEqual(errors, []);
+    console.log('PASS home');
+  } finally { await browser.close(); service.kill(); fs.rmSync(data, { recursive: true, force: true }); }
+})().catch(e => { console.error(e); process.exit(1); });
