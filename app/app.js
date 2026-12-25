@@ -115,8 +115,15 @@ function pointer(el, where, i) {
   });
 }
 
+// Rebuilt only when something in it changed: the TV answers with the same list
+// every time Home comes back.
+var drawn = '';
 function render() {
   var dl = dockList(), n = dl.length, row = $('dockRow'), at = 0;
+  var now = JSON.stringify([dl].concat(sections().map(function (s) { return s[0]; })).map(function (list) {
+    return list.map(function (t) { return [t.key, t.name, t.sub, t.iconPath]; }); }));
+  if (now === drawn) return focus();
+  drawn = now;
   // More tiles than fit at full size get narrower.
   var w = Math.min(TILE_W, Math.floor((DOCK_SPACE - (n - 1) * GAP) / n)), k = w / TILE_W, dock = $('dock');
   dock.style.setProperty('--w', w + 'px');
@@ -330,8 +337,12 @@ $('stage').addEventListener('click', function () { if (area === 'photo') go('doc
 $('menuBack').addEventListener('click', function (e) { if (e.target === this) closeMenu(); });
 
 // ---- clock, greeting, date -----------------------------------------------------------------------------
+var ticked = '';
 function tick() {
   var d = new Date(), h = d.getHours(), m = ('0' + d.getMinutes()).slice(-2);
+  var now = [d.getDate(), h, m, hour24, CONFIG.name].join();
+  if (now === ticked) return;
+  ticked = now;
   var clock = (hour24 ? ('0' + h).slice(-2) : String(h % 12 || 12)) + ':' + m;
   var part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 23 ? 'Good evening' : 'Good night';
   var date = d.toLocaleDateString(navigator.language || 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -353,6 +364,8 @@ function applyState(s) {
   nameInputs(); tick(); address();
   if (!lifted) render();
 }
+// Photos that could not be loaded (the network just after standby): asked for again a minute later.
+Photos.onlost = function () { setTimeout(function () { rev = null; }, 60000); };
 function connect() {
   linked = false;
   address();

@@ -17,8 +17,8 @@ Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
 
 1. On the TV: open **Apps**, type **12345**, switch **Developer Mode** on, set **Host PC IP** to your computer's
    address and restart the TV.
-2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.0.0.wgt`](dist/TV-Home-1.0.0.wgt). Or on the command line:
-   `apps2samsung-cli install dist/TV-Home-1.0.0.wgt --tv <tv-ip>`
+2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.0.1.wgt`](dist/TV-Home-1.0.1.wgt). Or on the command line:
+   `apps2samsung-cli install dist/TV-Home-1.0.1.wgt --tv <tv-ip>`
 3. Open **TV Home** on the TV once.
 
 ## Put it on the Home button

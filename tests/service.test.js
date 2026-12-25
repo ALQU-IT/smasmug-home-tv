@@ -2,7 +2,11 @@
 'use strict';
 const assert = require('assert').strict, fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
 const PORT = 18651, KEY = 'a'.repeat(32), data = fs.mkdtempSync(path.join(os.tmpdir(), 'tvhome-'));
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
+// Pictures as far as the service looks at them: a header with a size, then anything.
+const jpg = (w, h) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3]), Buffer.alloc(500, 7)]);
+const png = (w, h) => { const b = Buffer.alloc(60); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
+const webp = (w, h) => { const b = Buffer.alloc(60); b.write('RIFF'); b.write('WEBPVP8X', 8); b.writeUIntLE(w - 1, 24, 3); b.writeUIntLE(h - 1, 27, 3); return b; };
+const JPG = jpg(480, 270);
 function call(method, url, body, headers, host) {
   return new Promise((ok, no) => {
     const raw = Buffer.isBuffer(body), b = raw ? body : body ? Buffer.from(JSON.stringify(body)) : null;
@@ -32,10 +36,18 @@ const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || '
     const order = [names[2], names[0], names[1]];
     assert.deepEqual((await call('POST', '/api/photos/order', { order })).json.photos.map(x => x.name), order);
     assert.equal((await call('GET', '/photos/' + names[0])).size, JPG.length);
-    assert.equal((await call('GET', '/thumbs/' + names[0])).size, JPG.length);
+    await call('POST', '/api/thumb?name=' + names[0], Buffer.concat([JPG, JPG]));
+    for (const [u, n] of [['/thumbs/' + names[0], 2], ['/tv/photo?small=1&k=' + KEY + '&name=' + names[0], 2], ['/tv/photo?small=1&k=' + KEY + '&name=' + names[1], 1], ['/tv/photo?k=' + KEY + '&name=' + names[0], 1]]) assert.equal((await call('GET', u)).size, n * JPG.length, u);
     for (const bad of ['/photos/..%2fsettings.json', '/photos/../settings.json', '/thumbs/..%2f..%2fsettings.json', '/tv/photo?k=' + KEY + '&name=..%2fsettings.json']) assert.equal((await call('GET', bad)).status, 404, bad);
     assert.equal((await call('GET', '/%')).status, 400);
     assert.equal((await call('POST', '/api/photos/delete', { name: names[1] })).json.photos.length, 2);
+
+    // Pictures that would unpack to more than the TV has memory for, whatever their type; damaged ones; big thumbnails.
+    for (const big of [jpg(20000, 20000), png(20000, 20000), webp(16000, 16000), png(0, 5), jpg(1, 1).slice(0, 9)]) assert.equal((await call('POST', '/api/photos', big)).status, 413);
+    for (const fine of [png(1920, 1080), webp(3840, 2160)]) await call('POST', '/api/photos/delete', { name: (await call('POST', '/api/photos', fine)).json.name });
+    assert.equal((await call('POST', '/api/thumb?name=' + names[0], jpg(4000, 4000))).status, 415);
+    assert.equal(fs.statSync(path.join(data, 'tvhome/settings.json')).mode & 0o777, 0o600);
+    assert.equal((await call('POST', '/api/settings', { name: { toString: 1 } })).json.name, '');
 
     // Other websites: a foreign Origin, a rebound host name, a form's content type.
     assert.equal((await call('POST', '/api/settings', { name: 'x' }, { origin: 'http://evil.example' })).status, 403);
@@ -68,15 +80,31 @@ const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || '
     assert.equal((await call('POST', '/api/login', { password: 'secret1' })).status, 200);
 
     // Everything survives a restart, also the sign-in.
-    p.kill(); await new Promise(r => p.on('exit', r)); p = await start();
+    const restart = async () => { p.kill(); await new Promise(r => p.on('exit', r)); p = await start(); };
+    const part = path.join(data, 'tvhome/photos/x.jpg.part'); fs.writeFileSync(part, 'x');   // as after a power cut
+    await restart(); assert.ok(!fs.existsSync(part));
     assert.equal((await call('GET', '/api/photos', null, { cookie })).json.photos.length, 2);
     assert.equal((await call('GET', '/tv/state?k=' + 'b'.repeat(32))).status, 403);
     await call('POST', '/api/password', { password: 'secret2' }, { cookie });
     assert.equal((await call('GET', '/api/photos', null, { cookie })).status, 401);
-    for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/login', { password: 'no' })).status, 401);
+    // Five wrong ones, also when they come at the same time.
+    let wrong = 0;
+    for (let i = 0; i < 4; i++) wrong += (await Promise.all([1, 2, 3, 4, 5, 6].map(() => call('POST', '/api/login', { password: 'no' })))).filter(r => r.status === 401).length;
+    assert.equal(wrong, 5);
     assert.equal((await call('POST', '/api/login', { password: 'secret2' })).status, 429);
     s = (await call('POST', '/tv/password?k=' + KEY, { remove: true })).json; assert.equal(s.password, false);
     assert.equal((await call('GET', '/api/photos')).status, 200);
+
+    // Damaged settings do not open the photo page; the TV can.
+    fs.writeFileSync(path.join(data, 'tvhome/settings.json'), ''); await restart();
+    assert.equal((await call('GET', '/api/photos')).status, 401);
+    assert.equal((await call('POST', '/api/login', { password: 'lost' })).status, 401);
+    await call('POST', '/tv/password?k=' + KEY, { remove: true }); assert.equal((await call('GET', '/api/photos')).status, 200);
+
+    // Two phones that went away in the middle of a photo: others can upload again.
+    const net = require('net'), gone = [1, 2].map(() => { const s = net.connect(PORT, '127.0.0.1'); s.on('error', () => {}); s.write('POST /api/photos HTTP/1.1\r\nHost: 127.0.0.1:' + PORT + '\r\nContent-Type: application/octet-stream\r\nContent-Length: 1000\r\n\r\nabc'); return s; });
+    await new Promise(r => setTimeout(r, 300)); assert.equal((await call('POST', '/api/photos', JPG)).status, 503);
+    await new Promise(r => setTimeout(r, 31000)); assert.equal((await call('POST', '/api/photos', JPG)).status, 200); gone.forEach(s => s.destroy());
     console.log('PASS service');
   } finally { p.kill(); fs.rmSync(data, { recursive: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

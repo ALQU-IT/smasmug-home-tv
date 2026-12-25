@@ -112,7 +112,7 @@ function fakeTizen(o) {
     assert.ok((await dock()).includes('PS5 · HDMI 1'));
     await page.waitForFunction(() => /\/tv\/photo/.test(document.querySelector('.bg.on').style.backgroundImage));
     const size = await phone.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = '/photos/' + photos[0].name; }));
-    assert.deepEqual(size, [2080, 1387]);
+    assert.deepEqual(size, [2080, 1170]);   // cut to the screen's shape
     await phone.fill('#pw', 'secret1'); await phone.click('#pwform .save'); await phone.waitForSelector('#pw-remove:not([hidden])');
     if (SHOTS) { await phone.waitForSelector('.deck-card.current'); await wait(2500); await phone.screenshot({ path: path.join(SHOTS, 'phone.jpg'), fullPage: true, type: 'jpeg', quality: 88 }); }
 
@@ -134,6 +134,16 @@ function fakeTizen(o) {
     const saved = await dock();
     await page.reload(); await wait(400); assert.deepEqual(await dock(), saved, 'the dock is kept');
     assert.equal(await page.textContent('#greet'), 'Good evening, Sam');
+
+    // Nothing changed: coming back rebuilds no tile. Photos that failed once come back.
+    await page.waitForFunction(() => linked === true, null, { timeout: 9000 });
+    await wait(1500);   // the live list after the reload
+    await page.evaluate(() => { document.querySelector('#dockRow .tile').kept = true; document.dispatchEvent(new Event('visibilitychange')); }); await wait(400);
+    assert.ok(await page.evaluate(() => document.querySelector('#dockRow .tile').kept === true), 'the tiles were not rebuilt');
+    await page.evaluate(() => { const f = TV.photoUrl; TV.photoUrl = () => 'http://127.0.0.1:8651/tv/none'; Photos.set(['a', 'b']); TV.photoUrl = f; });
+    await page.waitForFunction(() => Photos.current() === '');
+    await page.clock.fastForward(61000);
+    await page.waitForFunction(() => /^2/.test(Photos.current()), null, { timeout: 9000 });
 
     // The service goes away: Home keeps working and starts it again, with its key.
     await page.waitForFunction(() => linked === true, null, { timeout: 9000 });

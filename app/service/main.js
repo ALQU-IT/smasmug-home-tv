@@ -25,8 +25,9 @@ var PAGES = path.join(__dirname, '..', 'photos-ui');
 
 var MAX_PHOTOS = 200;
 var MAX_UPLOAD = 15 * 1024 * 1024;
-var MAX_THUMB = 1024 * 1024;
+var MAX_THUMB = 200 * 1024;
 var MAX_TOTAL = 400 * 1024 * 1024;   // all photos together: a TV has little storage
+var MAX_PIXELS = 3840 * 2400;        // a few KB can unpack to gigabytes: refused here, before the Home page has to show it
 var MAX_UPLOADING = 2;               // each is held in memory
 
 function log(line) { console.log('[tvhome] ' + line); }
@@ -53,11 +54,31 @@ function findStorage() {
 }
 function photoDir() { return path.join(DATA || '/nonexistent', 'photos'); }
 function thumbDir() { return path.join(photoDir(), '.thumbs'); }
-function writeAtomic(file, data) { fs.writeFileSync(file + '.part', data); fs.renameSync(file + '.part', file); }
+// Whole or not at all, also when the TV is unplugged meanwhile; readable by this app only.
+function writeAtomic(file, data) {
+  var part = file + '.part';
+  try {
+    var fd = fs.openSync(part, 'w', 384);   // 0600
+    try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(part, file);
+  } catch (e) { try { fs.unlinkSync(part); } catch (x) {} throw e; }
+}
+function removeParts() {                    // left by a power cut
+  [DATA, photoDir(), thumbDir()].forEach(function (dir) {
+    fs.readdirSync(dir).forEach(function (n) { if (/\.part$/.test(n)) try { fs.unlinkSync(path.join(dir, n)); } catch (e) {} });
+  });
+}
 
 // settings: name, inputs, photoSeconds, photoOrder, photoPassword (a hash), tvKey (a hash)
 var settings = {};
-function loadSettings() { try { settings = JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8')) || {}; } catch (e) { settings = {}; } }
+// Damaged settings may have held a password: the photo page then stays locked
+// (nothing matches this one) until it is removed on the TV.
+function loadSettings() {
+  var file = path.join(DATA, 'settings.json');
+  if (!fs.existsSync(file)) return;
+  try { settings = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { settings = null; }
+  if (!settings || typeof settings !== 'object') { log('settings damaged'); settings = { photoPassword: 'lost$' + crypto.randomBytes(32).toString('hex') }; }
+}
 function saveSettings() {
   rev++;
   if (!DATA) throw new Error('no storage on this TV');
@@ -83,6 +104,28 @@ function magicExt(b) {
   if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return '.webp';
   return '';
 }
+// Width and height from a picture's header; null if they are not there.
+function pictureSize(b) {
+  var ext = magicExt(b);
+  if (ext === '.png') return b.length > 24 ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null;
+  if (ext === '.webp') {
+    var kind = b.toString('ascii', 12, 16);
+    if (b.length < 30) return null;
+    if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+    if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    if (kind === 'VP8L') { var v = b.readUInt32LE(21); return [(v & 0x3fff) + 1, (v >>> 14 & 0x3fff) + 1]; }
+    return null;
+  }
+  for (var i = 2; ext === '.jpg' && i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    var m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += m === 0x01 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+function fits(b, max) { var s = pictureSize(b); return !!s && s[0] > 0 && s[1] > 0 && s[0] * s[1] <= max; }
 function lanAddress() {
   var nets = os.networkInterfaces(), found = '';
   Object.keys(nets).sort(function (a, b) {   // wired before wireless
@@ -111,10 +154,11 @@ function sendFile(res, file, headers) {
     res.end(data);
   });
 }
-// The request body, at most max bytes; null if it is bigger or breaks off.
+// The request body, at most max bytes; null if it is bigger, breaks off or takes
+// longer than two minutes (a phone that left the Wi-Fi must not hold its place).
 function rawBody(req, max, cb) {
-  var chunks = [], size = 0, done = false;
-  function finish(v) { if (!done) { done = true; cb(v); } }
+  var chunks = [], size = 0, done = false, late = setTimeout(function () { finish(null); req.destroy(); }, 120000);
+  function finish(v) { if (!done) { done = true; clearTimeout(late); cb(v); } }
   req.on('data', function (c) { size += c.length; if (size > max) { finish(null); req.destroy(); } else if (!done) chunks.push(c); });
   req.on('end', function () { finish(Buffer.concat(chunks)); });
   req.on('error', function () { finish(null); });
@@ -158,7 +202,8 @@ function tvSide(req, res, url, query) {
   if (req.method === 'GET' && url === '/tv/state') return send(res, 200, tvState(), cors);
   if (req.method === 'GET' && url === '/tv/photo') {
     if (photoNames().indexOf(query.name) === -1) return send(res, 404, { error: 'no such photo' }, cors);
-    return sendFile(res, path.join(photoDir(), query.name), cors);
+    var small = path.join(thumbDir(), query.name + '.jpg');
+    return sendFile(res, query.small && fs.existsSync(small) ? small : path.join(photoDir(), query.name), cors);
   }
   if (req.method === 'POST' && url === '/tv/heartbeat') {
     return jsonBody(req, res, function (b) {
@@ -214,11 +259,13 @@ function login(req, res) {
   jsonBody(req, res, function (b) {
     if (!settings.photoPassword) return send(res, 200, { ok: true });
     if (recentFails(ip) >= LOGIN_MAX_FAILS) return send(res, 429, { error: 'Too many wrong passwords. Try again in 15 minutes.' });
-    if (checking >= 4) return send(res, 503, { error: 'busy, try again in a moment' });
+    if (checking >= 2) return send(res, 503, { error: 'busy, try again in a moment' });   // hashing shares its threads with reading the photos
     checking++;
+    // Counted before the answer is known: guesses sent at the same time count, too.
+    (loginFails[ip] = loginFails[ip] || []).push(Date.now());
     checkPassword(String(b.password || '').slice(0, 256), settings.photoPassword, function (ok) {
       checking--;
-      if (!ok) { (loginFails[ip] = loginFails[ip] || []).push(Date.now()); return send(res, 401, { error: 'Wrong password.' }); }
+      if (!ok) return send(res, 401, { error: 'Wrong password.' });
       delete loginFails[ip];
       send(res, 200, { ok: true }, sessionCookie(true));
     });
@@ -241,7 +288,7 @@ function info() {
   }), shown: shownPhoto, seconds: settings.photoSeconds || 30, max: MAX_PHOTOS, password: !!settings.photoPassword,
     name: settings.name || '', inputs: settings.inputs || {}, storage: !!DATA };
 }
-function text(v, max) { return String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+function text(v, max) { return (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
 
 function phoneSide(req, res, url, query) {
   if (!hostAllowed(req)) return send(res, 403, { error: 'use the TV\'s IP address' });
@@ -282,6 +329,7 @@ function phoneSide(req, res, url, query) {
       if (!buf) return send(res, 400, { error: 'the photo did not arrive whole' });
       var ext = magicExt(buf);
       if (!ext) return send(res, 415, { error: 'not a JPEG, PNG or WebP picture' });
+      if (!fits(buf, MAX_PIXELS)) return send(res, 413, { error: 'the picture is damaged or has too many pixels (3840 x 2400 at most)' });
       var name = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + '-' + crypto.randomBytes(3).toString('hex') + ext;
       try { writeAtomic(path.join(photoDir(), name), buf); saveOrder(photoNames()); } catch (e) { return send(res, 500, { error: 'cannot save: ' + e.message }); }
       send(res, 200, { ok: true, name: name });
@@ -291,7 +339,7 @@ function phoneSide(req, res, url, query) {
     if (!binary) return send(res, 415, { error: 'application/octet-stream' });
     if (photoNames().indexOf(query.name) === -1) return send(res, 404, { error: 'no such photo' });
     return rawBody(req, MAX_THUMB, function (buf) {
-      if (!buf || magicExt(buf) !== '.jpg') return send(res, 415, { error: 'a JPEG of at most 1 MB' });
+      if (!buf || magicExt(buf) !== '.jpg' || !fits(buf, 640 * 640)) return send(res, 415, { error: 'a small JPEG of at most 200 KB' });
       try { writeAtomic(path.join(thumbDir(), query.name + '.jpg'), buf); } catch (e) { return send(res, 500, { error: e.message }); }
       send(res, 200, { ok: true });
     });
@@ -329,7 +377,7 @@ function phoneSide(req, res, url, query) {
       return send(res, 200, info());
     }
     if (url === '/api/password') {
-      var pw = String(b.password || '');
+      var pw = typeof b.password === 'string' ? b.password : '?';   // '?': too short, refused
       if (!pw) { delete settings.photoPassword; saveSettings(); return send(res, 200, info(), sessionCookie(false)); }
       if (pw.length < 4 || pw.length > 256) return send(res, 400, { error: 'at least 4 characters' });
       return hashPassword(pw, function (err, h) {
@@ -348,6 +396,7 @@ var server = http.createServer(function (req, res) {
   (parts[1] || '').split('&').forEach(function (kv) { var i = kv.indexOf('='), v = i > 0 ? decode(kv.slice(i + 1)) : null; if (v !== null) query[kv.slice(0, i)] = v; });
   if (url.indexOf('/tv/') === 0) tvSide(req, res, url, query); else phoneSide(req, res, url, query);
 });
+server.setTimeout(30000);   // idle connections; newer Node versions would keep them for ever
 server.on('error', function (e) {
   log(e.message);
   if (e.code === 'EADDRINUSE') setTimeout(listen, 10000);   // the version before this one may still be closing
@@ -357,7 +406,7 @@ function listen() { if (!server.listening) server.listen(PORT, '0.0.0.0'); }
 // ---- the TV starts and asks -------------------------------------------------------------
 var started = false;
 function start() {
-  if (!started) { started = true; findStorage(); if (DATA) loadSettings(); listen(); }
+  if (!started) { started = true; findStorage(); if (DATA) { removeParts(); loadSettings(); } listen(); }
   // The Home page's key, if this start brings one.
   try {
     var data = tizen.application.getCurrentApplication().getRequestedAppControl().appControl.data;

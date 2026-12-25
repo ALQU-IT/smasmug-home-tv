@@ -639,8 +639,8 @@ deckStrip.addEventListener('scroll', updateStripEdges, { passive: true });
 addEventListener('resize', updateStripEdges);
 
 // ── uploading ────────────────────────────────────────────────────────────────
-// Each photo is drawn into a canvas first: scaled to what the Home screen
-// shows (1080p, plus its slow zoom), turned upright (the TV ignores EXIF rotation), and without its
+// Each photo is drawn into a canvas first: cut and scaled to what the Home
+// screen shows (the middle, in 16:9, for 1080p and its slow zoom), turned upright (the TV ignores EXIF rotation), and without its
 // metadata (no location goes to the TV). A small copy is the thumbnail here.
 function decode(file) {
   if (window.createImageBitmap) {
@@ -658,14 +658,14 @@ function decodeImg(file) {
   });
 }
 function scaled(src, coverW, coverH, quality) {
-  const w = src.width, h = src.height;
-  const s = Math.min(1, Math.max(coverW / w, coverH / h));
+  const cw = Math.min(src.width, src.height * coverW / coverH), ch = Math.min(src.height, src.width * coverH / coverW);
+  const s = Math.min(1, coverW / cw);
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * s));
-  c.height = Math.max(1, Math.round(h * s));
+  c.width = Math.max(1, Math.round(cw * s));
+  c.height = Math.max(1, Math.round(ch * s));
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  g.drawImage(src, 0, 0, c.width, c.height);
+  g.drawImage(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch, 0, 0, c.width, c.height);
   return new Promise((resolve, reject) =>
     c.toBlob(b => b ? resolve(b) : reject(new Error('cannot convert this picture')), 'image/jpeg', quality));
 }
