@@ -46,6 +46,7 @@ The **TV Home** tile in All apps has the clock format, moving photos on/off, and
 
 Open the address at the bottom of All apps (`http://<tv-ip>:8651`) on your phone: add, reorder and remove photos,
 set the seconds per photo, the name in the greeting, the names of the HDMI inputs ("PS5"), and a password.
+
 <img src="docs/photo-page.jpg" alt="The photo page on a phone" width="300">
 
 Until you add photos, the TV shows four built-in pictures. Up to 200 photos, 400 MB in all.
