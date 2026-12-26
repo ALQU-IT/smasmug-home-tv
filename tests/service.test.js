@@ -111,12 +111,12 @@ const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || '
     });
     await new Promise(r => tv.listen(PORT + 1, '127.0.0.1', r));
     assert.equal((await call('POST', '/tv/samsung-settings')).status, 403); assert.equal(asked.length, 0);
-    assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: true });
-    assert.deepEqual((await call('POST', '/tv/samsung-settings?quick=1&k=' + KEY)).json, { ok: true });
+    assert.equal((await call('POST', '/tv/samsung-settings?k=' + KEY)).json.ok, true);
+    assert.equal((await call('POST', '/tv/samsung-settings?quick=1&k=' + KEY)).json.ok, true);
     assert.deepEqual(keys, ['KEY_MENU', 'KEY_MENU']); assert.ok(!/token/.test(asked[0]) && /&token=12345678$/.test(asked[1]), asked.join());
     assert.ok(!/12345678/.test(JSON.stringify([(await call('GET', '/tv/state?k=' + KEY)).json, (await call('GET', '/api/photos')).json])));
-    answer = { event: 'ms.channel.unauthorized' }; assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: false });
-    tv.close(); assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: false }); assert.equal(keys.length, 2);
+    answer = { event: 'ms.channel.unauthorized' }; assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: false, why: 'not allowed' });
+    tv.close(); assert.equal((await call('POST', '/tv/samsung-settings?k=' + KEY)).json.ok, false); assert.equal(keys.length, 2);
 
     // Damaged settings do not open the photo page; the TV can.
     fs.writeFileSync(path.join(data, 'tvhome/settings.json'), ''); await restart();

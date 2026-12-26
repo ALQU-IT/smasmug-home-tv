@@ -101,8 +101,15 @@ function fakeTizen(o) {
     await key(OK); assert.equal((await log()).source, 'HDMI1MAIN'); assert.equal((await log()).launched.pop(), 'org.tizen.tv-viewer');
 
     // The TV's settings; a TV that refuses says what to do instead.
-    await key(R); assert.equal(await focus(), 'Settings'); await key(OK); assert.equal((await log()).launched.pop(), 'org.tizen.menu');
-    await page.evaluate(() => { window.REFUSE = 'org.tizen.menu'; }); await key(OK); assert.equal(await toast(), 'Could not open Settingsuse the settings button on the remote'); await page.evaluate(() => { window.REFUSE = ''; });
+    const page1 = ['org.tizen.menu', 'menuitem', 'networksettings'];
+    await key(R); assert.equal(await focus(), 'Settings'); await key(OK); assert.deepEqual((await log()).service.pop(), page1);
+    const way = async name => { await key(OK, HOLD); await pick('Open in another way'); await pick(name); await wait(300); };
+    await way("The remote's Menu key"); assert.equal(await toast(), "Could not open Settingsthe TV's network remote is off");   // not kept
+    await key(OK); assert.deepEqual((await log()).service.pop(), page1);
+    await way("Samsung's settings app"); await key(OK); assert.deepEqual((await log()).launched.splice(-2), ['com.samsung.tv.coba.setting', 'com.samsung.tv.coba.setting']);   // kept
+    await page.evaluate(() => { window.REFUSE = 'com.samsung.tv.coba.setting'; }); await key(OK); assert.equal((await log()).launched.pop(), 'org.tizen.menu');
+    await page.evaluate(() => { window.REFUSE = ''; }); await way('Small settings bar'); await page.evaluate(() => { window.REFUSE = 'org.tizen.menu'; });
+    await key(OK); assert.equal(await toast(), 'Could not open Settingsuse the settings button on the remote'); await page.evaluate(() => { window.REFUSE = ''; });
 
     // Samsung's Home: the first of its ids that starts.
     await key(D); await page.evaluate(() => { drawerIndex = drawerList().findIndex(t => t.name === 'Samsung Home'); focus(); }); await key(OK); assert.equal((await log()).launched.pop(), 'com.samsung.tv.csfs');

@@ -201,10 +201,23 @@ function open() {
   var t = current();
   if (!t) return;
   if (t === OWN) return ownMenu(0);
-  toast(T(t.kind === 'input' ? 'Switching to {0}' : 'Opening {0}', t.name), t.kind === 'settings' && !TV.store('settings-asked') ? T('if the TV asks, choose Allow') : '');
-  (t.kind === 'input' ? TV.openInput : t.kind === 'settings' ? TV.openSettings : TV.launch)(t, function (err) {
-    if (err) toast(T('Could not open {0}', t.name), T(t.hint || err.message || err.name || ''));
-  });
+  if (t.kind === 'settings') return openSettings(t);
+  toast(T(t.kind === 'input' ? 'Switching to {0}' : 'Opening {0}', t.name));
+  (t.kind === 'input' ? TV.openInput : TV.launch)(t, function (err) { if (err) notOpened(t, err); });
+}
+function notOpened(t, err) { toast(T('Could not open {0}', t.name), T(t.hint || err.message || err.name || '')); }
+function openSettings(t, way) {
+  toast(T('Opening {0}', t.name), (way || TV.store('settings-way')) === 'key' && (way || !TV.store('settings-asked')) ? T('if the TV asks, choose Allow') : '');
+  TV.openSettings(t, function (err, note) {
+    if (err) toast(T('Could not open {0}', t.name), T(err.hint || t.hint));
+    else if (note) toast(T('The Menu key did not work'), T(note));
+  }, way);
+}
+// Which way opens the full settings differs between TVs: all of them, to try.
+function settingsMenu(t) {
+  var ways = [['page', 'Full settings, network page'], ['key', "The remote's Menu key"], ['app', "Samsung's settings app"], ['bar', 'Small settings bar']], now = TV.store('settings-way') || 'page', at = 0;
+  var list = ways.map(function (w, i) { if (w[0] === now) at = i; return [T(w[1]), function () { openSettings(t, w[0]); }]; });
+  showMenu(t, T('Try them: the tile keeps the last one that opened'), list.concat([[T('Cancel'), function () {}]]), at);
 }
 
 function drawerMove(dir) {
@@ -236,6 +249,7 @@ function moveLifted(by) {
 function options() {
   var t = current(), list = [];
   if (!t) return;
+  if (t.kind === 'settings') list.push([T('Open in another way'), function () { settingsMenu(t); }]);
   if (isHidden(t)) {
     list.push([T('Show again'), function () { setHidden(HIDDEN.filter(function (k) { return k !== t.key; })); render(); toast(T('{0} is back', t.name)); }]);
   } else {

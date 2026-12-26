@@ -104,13 +104,39 @@ var TV = (function () {
     })();
   }
 
-  // Samsung's full settings: the remote's Menu key, sent by the photo service.
-  // The TV asks once to allow that. If it does not work, its small settings bar.
-  function openSettings(t, cb) {
-    if (!base) return launch(t, cb);
-    request('POST', base + '/tv/samsung-settings' + (store('settings-asked') ? '?quick=1' : ''), null, function (st, r) {
+  // Samsung's full settings. What opens them differs between TVs, so there are
+  // several ways (hold OK on the tile); the one chosen last is kept:
+  //   page  the full settings at their network page, as Quiet Home and APL Launcher open pages; first
+  //   key   the remote's Menu key, sent by the photo service; the TV asks once to allow it
+  //   app   Samsung's separate settings app, as CleanFrame does
+  //   bar   what the TV opens without a page, on many the small bar; also when the chosen way fails
+  // cb(error, note)
+  function openSettings(t, cb, way) {
+    var use = way || store('settings-way') || 'page';
+    function finish(err, note) {
+      if (err && !way && use !== 'bar') return launch(t, function (e) { cb(e, note); });
+      if (!err && way) store('settings-way', way);
+      cb(err, note);
+    }
+    if (use === 'bar') return launch(t, finish);
+    if (use === 'app') return launch({ id: 'com.samsung.tv.coba.setting' }, finish);
+    if (use === 'page') {
+      if (!REAL) return finish(null);
+      var done = once(10000, finish);
+      try {
+        tizen.application.launchAppControl(new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null,
+          [['menuitem', 'networksettings'], ['launchoption', 'pressed']].map(function (x) { return new tizen.ApplicationControlData(x[0], [x[1]]); })), t.id,
+          function () { done(null); }, function (e) { done(e || new Error('refused')); });
+      } catch (e) { done(e); }
+      return;
+    }
+    function failed(why) { finish({ hint: why }, why); }
+    if (!base) return failed('the photo service does not answer');
+    request('POST', base + '/tv/samsung-settings' + (store('settings-asked') && !way ? '?quick=1' : ''), null, function (st, r) {
       store('settings-asked', true);
-      if (r && r.ok) cb(null); else launch(t, cb);
+      if (r && r.ok) finish(null);
+      else failed(st === 404 ? 'the old photo service still runs: restart the TV' : !r ? 'the photo service does not answer'
+        : r.why === 'not allowed' ? 'the TV does not allow it' : r.why === 'no answer' ? 'nobody chose Allow in time' : "the TV's network remote is off");
     }, 65000);
   }
 

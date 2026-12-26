@@ -224,7 +224,7 @@ function tvSide(req, res, url, query) {
     return remote.menu([Number(arg('--remote', 8002)), Number(arg('--remote-plain', 8001))], settings.remoteToken, query.quick ? 4000 : 30000, function (err, token) {
       if (token && token !== settings.remoteToken) { settings.remoteToken = token; saveSettings(); }
       if (err) log('network remote: ' + err.message);
-      send(res, 200, { ok: !err }, cors);
+      send(res, 200, { ok: !err, why: err ? err.message : '' }, cors);
     });
   }
   if (req.method === 'POST' && url === '/tv/password') {   // forgotten: removed with the remote

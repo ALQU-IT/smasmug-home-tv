@@ -8,6 +8,7 @@ for (const f of ['app.js', 'tv.js', ...pages]) {
   const src = read(f);
   for (const m of src.matchAll(/\bT\(([^)]*)/g)) for (const s of m[1].matchAll(/'((?:[^'\\]|\\.)*)'/g)) used.add(plain(s[1]));
   for (const m of src.matchAll(/new Error\('((?:[^'\\]|\\.)*)'\)|hint: '([^']*)'/g)) used.add(plain(m[1] || m[2]));
+  for (const l of src.replace(/=== '[^']*'/g, '').split('\n')) if (/failed\(|r\.why ===|ways = /.test(l)) for (const m of l.matchAll(/'([^'"]* [^'"]*)'|"([^"]+)"/g)) if (/^\w[\w ',:]+$/.test(m[1] || m[2])) used.add(m[1] || m[2]);
   if (!/html$/.test(f)) continue;
   const body = src.replace(/<!--[^]*?-->|<style>[^]*?<\/style>|<script[^]*?<\/script>/g, '');
   for (const m of body.matchAll(/>([^<]+)</g)) used.add(m[1].trim());
