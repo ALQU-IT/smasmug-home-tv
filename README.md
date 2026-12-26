@@ -145,7 +145,7 @@ npm test         # needs Playwright
 
 ## Credits
 
-Design, photo page and photo service: [TV Home for LG](https://github.com/lg-home-slideshow/lg-webos-tv-home) (MIT).
+Design, photo page and photo service: [TV Home for LG](https://github.com/ALQU-IT/lg-webos-tv-home) (MIT).
 How Samsung TVs list apps, icons and inputs: [Settle](https://github.com/SherrySingh03/settle) (MIT), and through it
 switching inputs without the TV's list: [APL Launcher](https://github.com/Knikt/APL-Launcher-for-TizenOS) (MIT).
 Font: [Inter](https://github.com/rsms/inter) (OFL, `app/fonts/LICENSE-Inter.txt`). [MIT](LICENSE) licence.
