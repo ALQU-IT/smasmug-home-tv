@@ -3,7 +3,10 @@
 The calm Home screen of [TV Home for LG](https://github.com/ALQU-IT/lg-webos-tv-home)
 as an app for Samsung TVs: your photos, the clock, and your apps in a dock.
 
-![Home](docs/home.jpg)
+![Samsung's Home screen and TV Home, side by side](docs/before-after.gif)
+
+<sub>▶ [Drag the divider yourself](https://alqu-it.github.io/smasmug-home-tv/)</sub>
+
 ![All apps](docs/all-apps.jpg)
 
 ## What you need
@@ -149,4 +152,4 @@ Design, photo page and photo service: [TV Home for LG](https://github.com/ALQU-I
 How Samsung TVs list apps, icons and inputs: [Settle](https://github.com/SherrySingh03/settle) (MIT), and through it
 switching inputs without the TV's list: [APL Launcher](https://github.com/Knikt/APL-Launcher-for-TizenOS) (MIT).
 Font: [Inter](https://github.com/rsms/inter) (OFL, `app/fonts/LICENSE-Inter.txt`). [MIT](LICENSE) licence.
-Not affiliated with Samsung.
+The picture of Samsung's Home screen is cropped from one by Samsung. Not affiliated with Samsung.
