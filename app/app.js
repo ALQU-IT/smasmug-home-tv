@@ -4,12 +4,15 @@
 
 var TILE_W = 224, TILE_H = 134, GAP = 44, RADIUS = 26, COLS = 7;
 var DOCK_SPACE = 1920 - 2 * 110 - 92;     // stage - side margins - dock padding
-var DOCK_SIZE = 6, DOCK_MAX = 12;         // apps in the dock at first / at most
+var DOCK_SIZE = 6, DOCK_MAX = 12;         // tiles in the dock at first / at most
 var HOLD_MS = 650, UP_GRACE = 140;
 
 var $ = function (id) { return document.getElementById(id); };
 var APPS = [], INPUTS = [];               // tiles from the TV
-var DOCK = TV.store('dock');              // keys in the dock, in order; null: the first DOCK_SIZE apps
+var DOCK = TV.store('dock');              // keys in the dock, in order; null: see firstDock
+// The Settings tile came with 1.1: once into a dock that was arranged before.
+if (DOCK && DOCK.length && DOCK.length < DOCK_MAX && !TV.store('settings-tile')) { DOCK.push('tv-settings'); TV.store('dock', DOCK); }
+TV.store('settings-tile', true);
 var HIDDEN = TV.store('hidden') || [];
 var CONFIG = TV.store('config') || {};    // from the photo page: name, inputs, seconds, password
 var hour24 = TV.store('hour24'), still = TV.store('still') === true;
@@ -26,8 +29,12 @@ function tiles() { return APPS.concat([OWN], INPUTS); }
 function byKey(k) { return tiles().filter(function (t) { return t.key === k; })[0]; }
 function isHidden(t) { return HIDDEN.indexOf(t.key) !== -1; }
 function visible(list) { return list.filter(function (t) { return !isHidden(t); }); }
+function firstDock() {                    // until it is changed: the first apps, and Settings
+  var all = visible(APPS).map(function (t) { return t.key; }), last = all.filter(function (k) { return k === 'tv-settings'; });
+  return all.filter(function (k) { return k !== 'tv-settings'; }).slice(0, DOCK_SIZE - last.length).concat(last);
+}
 function dockKeys() {
-  var keys = DOCK && DOCK.length ? DOCK : visible(APPS).slice(0, DOCK_SIZE).map(function (t) { return t.key; });
+  var keys = DOCK && DOCK.length ? DOCK : firstDock();
   keys = keys.filter(function (k) { var t = byKey(k); return t && !isHidden(t); });
   return keys.length ? keys : [OWN.key];  // never an empty dock
 }
@@ -184,7 +191,7 @@ function open() {
   if (t === OWN) return ownMenu(0);
   toast((t.kind === 'input' ? 'Switching to ' : 'Opening ') + t.name);
   (t.kind === 'input' ? TV.openInput : TV.launch)(t, function (err) {
-    if (err) toast('Could not open ' + t.name, err.message || err.name || '');
+    if (err) toast('Could not open ' + t.name, t.hint || err.message || err.name || '');
   });
 }
 

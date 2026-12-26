@@ -62,6 +62,8 @@ var TV = (function () {
       var a = brandIndex(x), b = brandIndex(y);
       return (a === -1 ? 99 : a) - (b === -1 ? 99 : b) || x.name.localeCompare(y.name);
     });
+    // Samsung's own settings menu; the TV does not list it as an app.
+    out.push({ key: 'tv-settings', id: 'org.tizen.menu', name: 'Settings', kind: 'app', svg: ICONS.gear, color: '#5b6270', hint: 'use the settings button on the remote' });
     if (home) out.push({ key: 'samsung-home', id: home.id, ids: [home.id].concat(SAMSUNG_HOME.filter(function (x) { return x !== home.id; })), name: 'Samsung Home', kind: 'app', svg: ICONS.home, color: '#2f4f9e' });
     return out;
   }

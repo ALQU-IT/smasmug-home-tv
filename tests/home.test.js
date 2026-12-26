@@ -58,8 +58,8 @@ function fakeTizen(o) {
     await page.goto(PAGE);
     assert.deepEqual(await dock(), ['TV Home']);
     await page.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 6);
-    assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet']);
-    assert.deepEqual(await grid('gridApps'), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet', 'Vetro', 'Apps', 'Alpha', 'Beta', 'Weather Channel', 'Samsung Home', 'TV Home']);
+    assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Settings']);
+    assert.deepEqual(await grid('gridApps'), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet', 'Vetro', 'Apps', 'Alpha', 'Beta', 'Weather Channel', 'Settings', 'Samsung Home', 'TV Home']);
     assert.deepEqual(await grid('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2']);
     assert.equal(await page.textContent('#clock'), '21:46'); assert.equal(await page.textContent('#greet'), 'Good evening');
     assert.equal(await page.textContent('#date'), 'Friday 25 December');
@@ -93,8 +93,12 @@ function fakeTizen(o) {
     for (let i = 0; i < 4; i++) await key(D); assert.equal(await focus(), 'Alpha'); await key(OK, HOLD); await pick('Show again');
     assert.deepEqual(await grid('gridHidden'), []);
     assert.equal(await focus(), 'HDMI 2'); await key(L); await key(OK, HOLD); await pick('Add to dock'); await key(L); await key(OK);
-    assert.deepEqual(await dock(), ['Spotify', 'Netflix', 'YouTube', 'Disney+', 'Jellyfin', 'HDMI 1', 'Internet']);
+    assert.deepEqual(await dock(), ['Spotify', 'Netflix', 'YouTube', 'Disney+', 'Jellyfin', 'HDMI 1', 'Settings']);
     await key(OK); assert.equal((await log()).source, 'HDMI1MAIN'); assert.equal((await log()).launched.pop(), 'org.tizen.tv-viewer');
+
+    // The TV's settings; a TV that refuses says what to do instead.
+    await key(R); assert.equal(await focus(), 'Settings'); await key(OK); assert.equal((await log()).launched.pop(), 'org.tizen.menu');
+    await page.evaluate(() => { window.REFUSE = 'org.tizen.menu'; }); await key(OK); assert.equal(await toast(), 'Could not open Settingsuse the settings button on the remote'); await page.evaluate(() => { window.REFUSE = ''; });
 
     // Samsung's Home: the first of its ids that starts.
     await key(D); await page.evaluate(() => { drawerIndex = drawerList().findIndex(t => t.name === 'Samsung Home'); focus(); }); await key(OK); assert.equal((await log()).launched.pop(), 'com.samsung.tv.csfs');
@@ -152,6 +156,12 @@ function fakeTizen(o) {
     await page.waitForFunction(() => window.LOG.service.length > 0, null, { timeout: 40000 });
     const [id, k, v] = (await log()).service[0]; assert.equal(id, 'TVHomeS001.svc'); assert.equal(k, 'tvhome_key'); assert.match(v, /^[0-9a-f]{32}$/);
     await key(R); assert.ok(await focus());
+
+    // A dock arranged with 1.0 gets the Settings tile once; removed, it stays away.
+    const old = await browser.newPage(); await old.goto(PAGE);
+    await old.evaluate(() => { localStorage.clear(); localStorage.setItem('tvhome.dock', '["org.tizen.netflix-app","org.tizen.browser"]'); }); await old.reload();
+    const keys = () => old.evaluate(() => dockKeys().join()); assert.equal(await keys(), 'org.tizen.netflix-app,org.tizen.browser,tv-settings');
+    await old.evaluate(() => setDock(dockKeys().slice(0, 2))); await old.reload(); assert.equal(await keys(), 'org.tizen.netflix-app,org.tizen.browser'); await old.close();
 
     // As demo in a plain browser, and with twelve apps in the dock.
     const demo = await browser.newPage({ viewport: { width: 1280, height: 720 } });

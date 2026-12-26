@@ -17,8 +17,8 @@ Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
 
 1. On the TV: open **Apps**, type **12345**, switch **Developer Mode** on, set **Host PC IP** to your computer's
    address and restart the TV.
-2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.0.1.wgt`](dist/TV-Home-1.0.1.wgt). Or on the command line:
-   `apps2samsung-cli install dist/TV-Home-1.0.1.wgt --tv <tv-ip>`
+2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.1.0.wgt`](dist/TV-Home-1.1.0.wgt). Or on the command line:
+   `apps2samsung-cli install dist/TV-Home-1.1.0.wgt --tv <tv-ip>`
 3. Open **TV Home** on the TV once.
 
 ## Put it on the Home button
@@ -29,6 +29,7 @@ Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
 Leave **Let TV Home control Vetro** off. TV Home does not need it, and it would give the app root rights.
 Vetro needs **Host PC IP** at `127.0.0.1`; to install an update, set it to your computer's address and back afterwards.
 Samsung's Home stays one press away: the **Samsung Home** tile in All apps.
+The TV's own settings are the **Settings** tile in the dock.
 
 ## Remote
 
@@ -65,7 +66,7 @@ websites cannot use it, and nothing leaves your home.
 `npm test` drives the Home screen with the remote's keys against a stand-in for Samsung's API, together with the real
 photo service and phone page. It also ran on Chromium 76 and Node.js 12, the generation in Tizen 6 TVs, and Vetro's own
 check accepts the app as a custom launcher. Only a real TV can show: installing and signing, the icons, switching
-to HDMI, starting the photo service, and how smoothly it runs.
+to HDMI, opening Settings, starting the photo service, and how smoothly it runs.
 
 ## Development
 
