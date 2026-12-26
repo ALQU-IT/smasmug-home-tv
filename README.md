@@ -6,28 +6,70 @@ as an app for Samsung TVs: your photos, the clock, and your apps in a dock.
 ![Home](docs/home.jpg)
 ![All apps](docs/all-apps.jpg)
 
-- Install it with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung).
-- Put it on the remote's Home button with [Vetro](https://github.com/andrearicci93/vetro).
-  Without Vetro it is an app you open.
+## What you need
 
-Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
+| | |
+|---|---|
+| [**Apps2Samsung**](https://github.com/Apps2Samsung/Apps2Samsung) | puts TV Home and Vetro on the TV; runs on your computer or phone |
+| [**Vetro**](https://github.com/andrearicci93/vetro) | runs on the TV and opens TV Home when you press the Home button; needs root, which it sets up itself |
+| A Samsung account | Apps2Samsung asks you to sign in once, to make the certificate for your TV |
+
+Without Vetro, TV Home still runs, but only as an app you open yourself: the Home button keeps opening Samsung's Home.
+
+Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro. Vetro does not get root on every model and firmware:
+check its [compatibility list](https://github.com/andrearicci93/vetro#compatibility) first.
 **Not yet tried on a real TV** - see [What is tested](#what-is-tested).
 
 ## Install
 
-1. On the TV: open **Apps**, type **12345**, switch **Developer Mode** on, set **Host PC IP** to your computer's
-   address and restart the TV.
-2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.4.0.wgt`](dist/TV-Home-1.4.0.wgt). Or on the command line:
-   `apps2samsung-cli install dist/TV-Home-1.4.0.wgt --tv <tv-ip>`
-3. Open **TV Home** on the TV once.
+The TV and your computer (or phone) must be on the same network. *Restart* means hold the remote's power button until the
+logo shows, or unplug the TV for 30 seconds; standby is not enough.
 
-## Put it on the Home button
+**1. Get Apps2Samsung and TV Home**
 
-1. Open Vetro's dashboard: `http://<tv-ip>:8099`.
-2. **Vetro UI → Launcher**: turn the Vetro launcher off if it is on, choose another app, and pick **TV Home**.
+Install Apps2Samsung. On Windows:
+
+```powershell
+winget install Apps2Samsung.Apps2Samsung
+```
+
+For macOS, Linux, Android and iPhone, see [its download page](https://github.com/Apps2Samsung/Apps2Samsung#get-it).
+Then download [`TV-Home-1.4.0.wgt`](dist/TV-Home-1.4.0.wgt) from this repository.
+
+**2. Prepare the TV**
+
+1. On the TV, open **Apps** and type **12345** (on Tizen 10, go to **App Settings** in Apps first).
+2. Switch **Developer Mode** on and set **Host PC IP** to the address of the computer or phone with Apps2Samsung.
+3. Restart the TV.
+
+**3. Install Vetro and TV Home**
+
+1. Open Apps2Samsung and choose your TV. The first time, sign in to your Samsung account.
+2. Find **Vetro** in the catalog and install it. It is marked *root*: confirm when asked.
+3. Choose **Install a file…**, pick `TV-Home-1.4.0.wgt` and install it.
+4. On the TV, open **Vetro** once and **TV Home** once.
+
+**4. Let Vetro start**
+
+1. On the TV, open **Apps**, type **12345** again and set **Host PC IP** to `127.0.0.1`.
+2. Restart the TV and wait a minute or two.
+3. On your phone or computer, open `http://<tv-ip>:8099`. It should say *Root agent: connected*. If not, see
+   [Vetro's help](https://github.com/andrearicci93/vetro/blob/HEAD/app/docs/INSTALLATION.md#if-the-dashboard-says-the-root-agent-is-not-connected).
+
+**5. Put TV Home on the Home button**
+
+On that page, open **Vetro UI → Launcher**: turn the Vetro launcher off if it is on, choose another app, and pick **TV Home**.
+Press Home on the remote: TV Home opens.
 
 Leave **Let TV Home control Vetro** off. TV Home does not need it, and it would give the app root rights.
-Vetro needs **Host PC IP** at `127.0.0.1`; to install an update, set it to your computer's address and back afterwards.
+
+### Update TV Home
+
+Set **Host PC IP** to your computer's address and restart the TV, install the new `.wgt` with Apps2Samsung, then set it back to
+`127.0.0.1` and restart again.
+
+### Samsung's Home and settings
+
 Samsung's Home stays one press away: the **Samsung Home** tile in All apps.
 The TV's own settings are the **Settings** tile in the dock. It opens the full settings at
 their network page. What works differs between TVs: if another menu opens, hold OK on the tile, choose **Open in another
