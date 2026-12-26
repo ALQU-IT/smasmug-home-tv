@@ -59,6 +59,7 @@ function fakeTizen(o) {
     assert.deepEqual(await dock(), ['TV Home']);
     await page.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 7);
     assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'HDMI 1', 'Settings']);   // HDMI 1: something is connected
+    await page.waitForFunction(() => document.querySelectorAll('#gridApps .tile').length);   // built a moment after the dock
     assert.deepEqual(await grid('gridApps'), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet', 'Vetro', 'Apps', 'Alpha', 'Beta', 'Weather Channel', 'Settings', 'Samsung Home', 'TV Home']);
     assert.deepEqual(await grid('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2']);
     assert.equal(await page.textContent('#clock'), '21:46'); assert.equal(await page.textContent('#greet'), 'Good evening');
@@ -129,7 +130,7 @@ function fakeTizen(o) {
     await phone.fill('#name', 'Sam'); await phone.fill('#in1', 'PS5'); await phone.click('#settings .save');
     await page.waitForFunction(() => document.getElementById('greet').textContent === 'Good evening, Sam', null, { timeout: 9000 });
     assert.ok((await dock()).includes('PS5 · HDMI 1'));
-    await page.waitForFunction(() => /\/tv\/photo/.test(document.querySelector('.bg.on').style.backgroundImage));
+    await page.waitForFunction(() => /\/tv\/photo/.test((document.querySelector('.bg.on img') || {}).src));
     const size = await phone.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = '/photos/' + photos[0].name; }));
     assert.deepEqual(size, [2080, 1170]);   // cut to the screen's shape
     await phone.fill('#pw', 'secret1'); await phone.click('#pwform .save'); await phone.waitForSelector('#pw-remove:not([hidden])');
@@ -193,6 +194,7 @@ function fakeTizen(o) {
     // An Italian TV, nothing chosen; without the photo service a choice is kept for later.
     const italy = await (await browser.newContext({ locale: 'it-IT' })).newPage(); await italy.addInitScript(fakeTizen, { icon, generic, appsFail: 0 }); await italy.goto(PAGE);
     await italy.waitForFunction(() => /Impostazioni/.test(document.getElementById('dockRow').textContent)); assert.match(await italy.textContent('#greet'), /^Buon/); assert.match(await italy.textContent('.more'), /Tutte le app/);
+    await italy.waitForFunction(() => document.querySelectorAll('#gridInputs .tile').length);
     assert.equal((await italy.$$eval('#gridInputs .label', a => a.map(x => x.textContent)))[0], 'TV in diretta');
     await italy.evaluate(() => chooseLang('en')); await italy.reload(); assert.match(await italy.textContent('#greet'), /^Good/); assert.equal(await italy.evaluate(() => TV.store('lang-wait')), 'en');
     await italy.evaluate(() => { TV.post = (p, d) => { window.SENT = [p, d.lang]; }; applyState({ rev: 1, name: '', lang: '', inputs: {}, seconds: 30, photos: [], ip: '1.2.3.4', port: 8651 }); });
@@ -202,6 +204,7 @@ function fakeTizen(o) {
     const mute = await (await browser.newContext({ locale: 'en-GB' })).newPage(); await mute.addInitScript(fakeTizen, { icon, generic, appsFail: 0 }); await mute.addInitScript(() => { if (!localStorage.said) window.MUTE = 'NotSupportedError'; }); await mute.goto(PAGE);
     const row = id => mute.$$eval('#' + id + ' .label', a => a.map(x => x.textContent));
     await mute.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 10);
+    await mute.evaluate(() => { go('drawer'); go('dock'); });   // opened before it was built: built then
     assert.deepEqual(await row('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4']); assert.deepEqual((await row('dockRow')).slice(5), ['HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4', 'Settings']);
     await mute.evaluate(() => { dockIndex = 6; focus(); options(); }); assert.match(await mute.textContent('#menuSub'), /^HDMI 2 · not reported by the TV \(/); await mute.evaluate(() => { closeMenu(); open(); });
     assert.deepEqual(await mute.evaluate(() => window.LOG.viewer), ['change_source=14', 'sourceType=14', 'sourceName=HDMI 2', 'sourceIcon=/usr/apps/com.samsung.tv.theme-resource/shared/res/org.tizen.menu/Settings_Popup/device_icon/r_icon_device_s_hdmi2.webp', 'mbrIndex=-2']);

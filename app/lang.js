@@ -52,6 +52,8 @@ var Lang = (function () {
     'No photos of yours yet: the TV shows its built-in ones.': 'Ancora nessuna foto tua: la TV mostra quelle incluse.',
     '✓ Order saved': '✓ Ordine salvato', '✕ Could not save order': '✕ Impossibile salvare l\'ordine', '✓ On the TV in a few seconds': '✓ Tra qualche secondo sulla TV', '✓ Saved': '✓ Salvato',
     'Remove this photo from the TV?': 'Rimuovere questa foto dalla TV?', '✓ Removed': '✓ Rimossa',
+    'the phone no longer gives access to it: choose it again': 'il telefono non permette più di leggerla: sceglila di nuovo',
+    'a HEIC photo, which this browser cannot open: save it as JPEG first': 'una foto HEIC, che questo browser non apre: prima salvala come JPEG',
     'cannot read this picture': 'impossibile leggere questa immagine', 'cannot convert this picture': 'impossibile convertire questa immagine',
     'The TV keeps at most {0} photos. Remove some first.': 'La TV tiene al massimo {0} foto. Prima rimuovine qualcuna.',
     '{0} of {1} added': '{0} di {1} aggiunte', 'Not added — {0}': 'Non aggiunte — {0}',

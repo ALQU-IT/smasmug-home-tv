@@ -17,10 +17,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; transform-origin: 0 0; }
 
 /* --- photos: cross-fading, slowly drifting --------------------------------- */
-.bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: center / cover no-repeat;
+.bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
   opacity: 0; transition: opacity 1.8s ease; will-change: opacity, transform; }
 .bg.on { opacity: 1; }
-.bg.drift { animation: drift 40s linear forwards; }
+.bg img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bg.drift { animation: drift 40s steps(800) forwards; }   /* 20 steps a second of a tenth of a pixel: looks the same, a third of the work */
 .drawer-open .bg { animation-play-state: paused; }
 @keyframes drift { from { transform: scale(1); } to { transform: scale(1.08); } }
 .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: opacity .6s ease;
@@ -41,6 +42,8 @@ header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgb
 .photo-only .dock-wrap { transform: translateY(140px); opacity: 0; }
 .dock { position: relative; display: inline-block; padding: 30px 46px; vertical-align: bottom; }
 .glass { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }   /* drawn by photos.js, round corners included */
+.glass.over { opacity: 0; transition: opacity 1.8s ease; will-change: opacity; }
+.glass.over.on { opacity: 1; }
 .row { position: relative; display: flex; }
 .row .tile + .tile { margin-left: var(--gap); }
 .more { position: absolute; left: 0; right: 0; top: 100%; margin-top: 62px; font-size: 22px; font-weight: 600; opacity: .8;
@@ -70,7 +73,7 @@ header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgb
 
 /* --- All apps -------------------------------------------------------------------- */
 .drawer { --w: 204px; --h: 122px; --r: 22px; position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
-  transform: translateY(100%); visibility: hidden; transition: transform .6s var(--ease), visibility 0s .6s; will-change: transform; background: #15151a; }
+  transform: translateY(1080px); /* in %, this Chromium moves it on the processor */ visibility: hidden; transition: transform .6s var(--ease), visibility 0s .6s; will-change: transform; background: #15151a; }
 .drawer-open .drawer { transform: none; visibility: visible; transition: transform .6s var(--ease), visibility 0s; }
 .drawer-scroll { position: absolute; left: 112px; top: 96px; width: 1700px; transition: transform .45s var(--ease); will-change: transform; }
 .drawer h2 { margin: 0 0 34px; font-size: 30px; font-weight: 600; color: var(--muted); }

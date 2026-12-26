@@ -156,7 +156,7 @@ function render() {
   }
   sections().forEach(function (s) {
     var grid = $(s[1]);
-    if (fill(grid, s[0], 'drawer', at)) grid.previousElementSibling.style.display = grid.style.display = s[0].length ? '' : 'none';
+    if (shelves && fill(grid, s[0], 'drawer', at)) grid.previousElementSibling.style.display = grid.style.display = s[0].length ? '' : 'none';
     at += s[0].length;
   });
   dockIndex = Math.max(0, Math.min(dockIndex, n - 1));
@@ -164,6 +164,8 @@ function render() {
   focus();
 }
 var glassFor = 0;                         // tiles in the dock its glass was drawn for
+var shelves = false;                      // All apps is built a moment after the start, or when it is opened: the dock comes first
+function build() { if (!shelves) { shelves = true; render(); } }
 
 function focus() {
   var old = document.querySelectorAll('.tile.focus, .tile.lifted'), i;
@@ -182,6 +184,7 @@ function focus() {
 function go(to) {
   area = to;
   if (to === 'drawer') drawerIndex = Math.max(0, Math.min(dockIndex, COLS - 1, drawerList().length - 1));
+  if (to === 'drawer') build();
   document.body.classList.toggle('drawer-open', to === 'drawer');
   document.body.classList.toggle('photo-only', to === 'photo');
   focus();
@@ -481,3 +484,4 @@ tick(); setInterval(tick, 1000);
 render(); loadApps(); loadInputs();
 Photos.next();
 connect(); setInterval(heartbeat, 5000);
+setTimeout(build, 1500);

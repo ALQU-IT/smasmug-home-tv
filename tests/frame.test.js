@@ -71,7 +71,16 @@ const SHOTS = process.argv[2], PORT = 8653, data = fs.mkdtempSync(path.join(os.t
     await page.setInputFiles('#file', [tall, tall, tall]); await page.waitForSelector('#framer[open]'); await page.click('#frame-all'); await page.waitForFunction(() => !busy);
     assert.equal(await count(), n + 3);
     await page.setInputFiles('#file', tall); await page.waitForSelector('#framer[open]'); assert.ok(await page.isHidden('#frame-all')); await page.click('#frame-cancel'); await page.waitForFunction(() => !busy);
-    assert.equal(await count(), n + 3); assert.deepEqual(errors, []);
+    assert.equal(await count(), n + 3);
+    // Fifteen from a phone that takes the files back while the first is being framed: all arrive, and the page shows them.
+    const lent = Array.from({ length: 15 }, (_, i) => path.join(data, 'lent' + i + '.jpg')); lent.forEach(f => fs.copyFileSync(path.join(__dirname, '../app/photos/03-dusk.jpg'), f));
+    await page.setInputFiles('#file', lent); await page.waitForSelector('#framer[open]'); await page.waitForTimeout(500); lent.forEach(f => fs.unlinkSync(f));
+    await page.click('#frame-all'); await page.waitForFunction(() => !busy);
+    assert.equal(await page.textContent('#notice'), ''); assert.equal(await count(), n + 18); await page.waitForFunction(k => document.querySelectorAll('.deck-card').length === k, n + 18);
+    // A HEIC photo says so.
+    const heic = path.join(data, 'a.heic'); fs.writeFileSync(heic, Buffer.concat([Buffer.from('\0\0\0\x18ftypheic'), Buffer.alloc(40)]));
+    await page.setInputFiles('#file', heic); await page.waitForFunction(() => /a HEIC photo/.test(document.getElementById('notice').textContent) && !busy);
+    assert.deepEqual(errors, []);
     console.log('PASS frame');
   } finally { await browser.close(); service.kill(); fs.rmSync(data, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

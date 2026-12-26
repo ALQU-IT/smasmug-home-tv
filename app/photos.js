@@ -12,7 +12,7 @@ var Photos = (function () {
     ['photos/04-night.jpg', '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAkAEADASIAAhEBAxEB/8QAGgAAAgMBAQAAAAAAAAAAAAAAAAQCAwUBBv/EACYQAAICAQIGAQUAAAAAAAAAAAECABEDEiEEEzFBUWEyFCJxkaH/xAAYAQEAAwEAAAAAAAAAAAAAAAAAAQIDBP/EABcRAQEBAQAAAAAAAAAAAAAAAAASEQH/2gAMAwEAAhEDEQA/APG5SFWJ5Tr27RhlLdZHlTpllRUJJrj3jAw+pfixDuIkpRixTR4bCrCpWErtLsZK+pElGHQY8ZEzslUY27FxV/2UPgLb2v7jCkTmXGfmp9bSS8SbrStzJbMuM0G1Hx1lmLiUcDSdJ8HpK0iGqMxPapzmE70ame2Udyt+pJeKpdy4qTqJO2x2oTmsg0SLin1ikfJoDiEdfsGo9940k5zQDTAb+53nY7HWvMSOQ1WgAeSZWchO/NG3YRpLLOyj8zoYhgQahCZNhrYtuxMlqYPsTCEAYkmyTc6tg6gSD6hCBfw7tlvXvXSMhFYWYQluKdf/2Q==']
   ].map(function (p) { return { name: '', url: p[0], small: 'data:image/jpeg;base64,' + p[1] }; });
   var list = BUILT_IN;
-  var index = -1, front = 'bgA', seq = 0, timer = null, seconds = 30, drift = true, fade = null, mix = null, failures = 0;
+  var index = -1, front = 'bgA', seq = 0, timer = null, seconds = 30, drift = true, fade = null, mix = null, over = '', failures = 0;
   function el(id) { return document.getElementById(id); }
 
   function next(step) {
@@ -29,13 +29,14 @@ var Photos = (function () {
       if (my !== seq) return;
       failures = 0;
       var old = el(front), b = el(front = front === 'bgA' ? 'bgB' : 'bgA');
-      b.style.backgroundImage = 'url("' + img.src + '")'; b.style.display = '';
+      // The picture itself goes on screen: as a background it would be loaded and unpacked a second time.
+      b.innerHTML = ''; b.appendChild(img); b.style.display = '';
       b.classList.remove('drift'); void b.offsetWidth;
       if (drift) b.classList.add('drift');
       b.classList.add('on');
       old.classList.remove('on');
       // Faded out: its layer and memory back.
-      setTimeout(function () { if (el(front) !== old) { old.style.display = 'none'; old.classList.remove('drift'); old.style.backgroundImage = 'none'; } }, 2000);
+      setTimeout(function () { if (el(front) !== old) { old.style.display = 'none'; old.classList.remove('drift'); old.innerHTML = ''; } }, 2000);
       frost(photo.small, my);
     }
     // A photo that cannot be shown is skipped; if none can, the built-in ones return.
@@ -59,28 +60,27 @@ var Photos = (function () {
       soft.width = 240; soft.height = 135;
       g.filter = 'blur(6px) saturate(1.25)'; g.imageSmoothingQuality = 'high';
       g.drawImage(img, (240 - w) / 2, (135 - h) / 2, w, h);
-      fadeIn(soft);
+      change(soft);
     };
     img.src = url;                   // none: the glass keeps the last photo's colours
   }
-  function fadeIn(soft) {            // in step with the photos' cross-fade
-    var n = mix ? 15 : 1, i = 0, g;
-    if (!mix) { mix = document.createElement('canvas'); mix.width = 240; mix.height = 135; }
-    g = mix.getContext('2d');
-    clearInterval(fade);
-    function step() {
-      g.globalAlpha = 1 / (n - i); g.drawImage(soft, 0, 0);
-      glass();
-      if (++i >= n) clearInterval(fade);
-    }
-    fade = setInterval(step, 120);
-    step();
+  // Each glass is two pictures, one over the other, and the upper one fades in
+  // or out in step with the photos: drawn once, the graphics chip does the rest.
+  function change(soft) {
+    var first = !mix;
+    mix = soft;
+    if (!first) over = over ? '' : 'Over';
+    ['dockGlass', 'drawerGlass'].forEach(function (id) { el(id).style.visibility = ''; });
+    glass();
+    ['dockGlass', 'drawerGlass'].forEach(function (id) { el(id + 'Over').classList.toggle('on', !!over); });
+    clearTimeout(fade);
+    if (over) fade = setTimeout(function () { ['dockGlass', 'drawerGlass'].forEach(function (id) { el(id).style.visibility = 'hidden'; }); }, 2000);   // covered now
   }
   // The dock's glass is the part of the blurred photo behind it, with its tint,
   // edge and round corners drawn into the picture: Samsung TVs do not clip a
   // canvas to a rounded box (its square corners showed). All apps' is darkened.
   function glass() {
-    var c = el('dockGlass'), dock = c.parentNode, w = dock.offsetWidth, h = dock.offsetHeight, g = c.getContext('2d');
+    var c = el('dockGlass' + over), dock = c.parentNode, w = dock.offsetWidth, h = dock.offsetHeight, g = c.getContext('2d');
     var x = dock.offsetLeft, y = dock.offsetParent.offsetTop + dock.offsetTop;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     g.globalCompositeOperation = 'source-over';
@@ -91,7 +91,7 @@ var Photos = (function () {
     g.globalCompositeOperation = 'destination-in';
     g.fillStyle = '#000'; round(g, 0, w, h, 48); g.fill();
     if (!mix) return;
-    g = el('drawerGlass').getContext('2d', { alpha: false });
+    g = el('drawerGlass' + over).getContext('2d', { alpha: false });
     g.drawImage(mix, 0, 0);
     g.fillStyle = 'rgba(12,12,16,.55)'; g.fillRect(0, 0, 240, 135);
   }
