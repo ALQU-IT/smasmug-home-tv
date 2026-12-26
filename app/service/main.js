@@ -21,7 +21,7 @@ var args = process.argv.slice(2);
 function arg(name, def) { var i = args.indexOf(name); return i !== -1 && args[i + 1] ? args[i + 1] : def; }
 var DEV = args.indexOf('--dev') !== -1;
 var PORT = Number(arg('--port', 8651));
-var PAGES = path.join(__dirname, '..', 'photos-ui');
+var PAGES = path.join(__dirname, '..', 'photos-ui'), LANG = path.join(__dirname, '..', 'lang.js');
 
 var MAX_PHOTOS = 200;
 var MAX_UPLOAD = 15 * 1024 * 1024;
@@ -69,7 +69,7 @@ function removeParts() {                    // left by a power cut
   });
 }
 
-// settings: name, inputs, photoSeconds, photoOrder, photoPassword (a hash), tvKey (a hash)
+// settings: name, lang ('' = as the device, en, it), inputs, photoSeconds, photoOrder, photoPassword (a hash), tvKey (a hash)
 var settings = {};
 // Damaged settings may have held a password: the photo page then stays locked
 // (nothing matches this one) until it is removed on the TV.
@@ -190,8 +190,9 @@ function setKey(k) {
   settings.tvKey = hash(k);
   try { saveSettings(); } catch (e) { log(e.message); }
 }
+function language() { return settings.lang === 'it' || settings.lang === 'en' ? settings.lang : ''; }
 function tvState() {
-  return { rev: rev, name: settings.name || '', inputs: settings.inputs || {}, seconds: settings.photoSeconds || 30, password: !!settings.photoPassword,
+  return { rev: rev, name: settings.name || '', lang: language(), inputs: settings.inputs || {}, seconds: settings.photoSeconds || 30, password: !!settings.photoPassword,
     photos: photoNames(), ip: lanAddress(), port: PORT };
 }
 function tvSide(req, res, url, query) {
@@ -211,6 +212,9 @@ function tvSide(req, res, url, query) {
       var show = wantedPhoto; wantedPhoto = null;
       send(res, 200, { ok: true, state: b.rev === rev ? null : tvState(), show: show }, cors);
     });
+  }
+  if (req.method === 'POST' && url === '/tv/lang') {
+    return jsonBody(req, res, function (b) { settings.lang = b.lang; settings.lang = language(); saveSettings(); send(res, 200, tvState(), cors); });
   }
   if (req.method === 'POST' && url === '/tv/password') {   // forgotten: removed with the remote
     return jsonBody(req, res, function (b) {
@@ -286,7 +290,7 @@ function info() {
     var small = fs.existsSync(path.join(thumbDir(), n + '.jpg'));
     return { name: n, thumb: (small ? '/thumbs/' : '/photos/') + encodeURIComponent(n) };
   }), shown: shownPhoto, seconds: settings.photoSeconds || 30, max: MAX_PHOTOS, password: !!settings.photoPassword,
-    name: settings.name || '', inputs: settings.inputs || {}, storage: !!DATA };
+    name: settings.name || '', lang: language(), inputs: settings.inputs || {}, storage: !!DATA };
 }
 function text(v, max) { return (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
 
@@ -298,6 +302,13 @@ function phoneSide(req, res, url, query) {
   if (req.method === 'GET' && url === '/login') {
     if (settings.photoPassword) return sendFile(res, path.join(PAGES, 'login.html'));
     res.writeHead(302, { Location: '/' }); return res.end();
+  }
+  if (req.method === 'GET' && url === '/lang.js') {          // the sign-in page needs it, too
+    return fs.readFile(LANG, 'utf8', function (err, js) {
+      if (err) return send(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' });
+      res.end('var LANG_CHOSEN = ' + JSON.stringify(language()) + ';\n' + js);
+    });
   }
   if (req.method === 'POST' && url === '/api/login' && json) return login(req, res);
   if (!signedIn(req)) {
@@ -368,6 +379,7 @@ function phoneSide(req, res, url, query) {
         if (!(s >= 5 && s <= 86400)) return send(res, 400, { error: 'photoSeconds: 5 to 86400' });
         settings.photoSeconds = s;
       }
+      if ('lang' in b) { settings.lang = b.lang; settings.lang = language(); }
       if ('name' in b) settings.name = text(b.name, 40);
       if (b.inputs && typeof b.inputs === 'object') {
         settings.inputs = {};

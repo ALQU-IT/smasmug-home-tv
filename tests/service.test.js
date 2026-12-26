@@ -75,6 +75,12 @@ const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || '
     for (const u of ['/api/photos', '/photos/' + names[0], '/thumbs/' + names[0]]) assert.equal((await call('GET', u)).status, 401, u);
     assert.equal((await call('POST', '/api/password', { password: '' })).status, 401);
     assert.equal((await call('GET', '/')).headers.location, '/login');
+    // The language file is there before signing in, too: the texts and the choice, nothing else.
+    const lang = () => new Promise(ok => http.get({ port: PORT, host: '127.0.0.1', path: '/lang.js' }, r => { let t = ''; r.on('data', d => t += d); r.on('end', () => ok(t.split('\n')[0])); }));
+    assert.equal(await lang(), 'var LANG_CHOSEN = "";');
+    assert.equal((await call('POST', '/tv/lang?k=' + KEY, { lang: 'it' })).json.lang, 'it'); assert.equal(await lang(), 'var LANG_CHOSEN = "it";');
+    assert.equal((await call('POST', '/tv/lang?k=' + KEY, { lang: '";alert(1)//' })).json.lang, ''); assert.equal(await lang(), 'var LANG_CHOSEN = "";');
+    assert.equal((await call('POST', '/tv/lang?k=' + 'c'.repeat(32), { lang: 'it' })).status, 403);
     assert.equal((await call('GET', '/api/photos', null, { cookie })).status, 200);
     assert.ok(!fs.readFileSync(path.join(data, 'tvhome/settings.json'), 'utf8').includes('secret1'));
     assert.equal((await call('POST', '/api/login', { password: 'secret1' })).status, 200);

@@ -14,9 +14,11 @@ var DOCK = TV.store('dock');              // keys in the dock, in order; null: s
 if (DOCK && DOCK.length && DOCK.length < DOCK_MAX && !TV.store('settings-tile')) { DOCK.push('tv-settings'); TV.store('dock', DOCK); }
 TV.store('settings-tile', true);
 var HIDDEN = TV.store('hidden') || [];
-var CONFIG = TV.store('config') || {};    // from the photo page: name, inputs, seconds, password
+var CONFIG = TV.store('config') || {};    // from the photo page: name, inputs, seconds, password, lang
+var langWait = TV.store('lang-wait');      // a language chosen here that the photo service has not heard of yet
+Lang.set(CONFIG.lang);
 var hour24 = TV.store('hour24'), still = TV.store('still') === true;
-if (hour24 === null) hour24 = TV.clock24();
+if (hour24 === null) hour24 = true;       // until 12-hour is chosen in the TV Home tile
 var OWN = { key: 'tvhome', id: '', name: 'TV Home', kind: 'app', svg: ICONS.sliders, color: '#4a515e' };
 
 var area = 'dock';                        // dock | drawer | photo (Up: only the photos)
@@ -29,9 +31,16 @@ function tiles() { return APPS.concat([OWN], INPUTS); }
 function byKey(k) { return tiles().filter(function (t) { return t.key === k; })[0]; }
 function isHidden(t) { return HIDDEN.indexOf(t.key) !== -1; }
 function visible(list) { return list.filter(function (t) { return !isHidden(t); }); }
-function firstDock() {                    // until it is changed: the first apps, and Settings
+function firstDock() {                    // until it is changed: the first apps, the inputs in use, and Settings
   var all = visible(APPS).map(function (t) { return t.key; }), last = all.filter(function (k) { return k === 'tv-settings'; });
-  return all.filter(function (k) { return k !== 'tv-settings'; }).slice(0, DOCK_SIZE - last.length).concat(last);
+  if (!all.length) return all;            // the apps are not there yet
+  return all.filter(function (k) { return k !== 'tv-settings'; }).slice(0, DOCK_SIZE - last.length).concat(inputsInUse(), last);
+}
+// HDMI ports that had something connected at some time (a console that is off
+// keeps its tile); all of them on a TV that never said.
+function inputsInUse() {
+  var used = TV.store('used-ports') || [];
+  return visible(INPUTS).filter(function (t) { return t.port && (used.length ? used.indexOf(t.port) !== -1 : t.connected === null); }).slice(0, 4).map(function (t) { return t.key; });
 }
 function dockKeys() {
   var keys = DOCK && DOCK.length ? DOCK : firstDock();
@@ -174,6 +183,7 @@ function go(to) {
   document.body.classList.toggle('drawer-open', to === 'drawer');
   document.body.classList.toggle('photo-only', to === 'photo');
   focus();
+  if (to === 'drawer') loadInputs();      // what is connected now
 }
 
 // ---- opening -------------------------------------------------------------------------------
@@ -189,9 +199,9 @@ function open() {
   var t = current();
   if (!t) return;
   if (t === OWN) return ownMenu(0);
-  toast((t.kind === 'input' ? 'Switching to ' : 'Opening ') + t.name);
+  toast(T(t.kind === 'input' ? 'Switching to {0}' : 'Opening {0}', t.name));
   (t.kind === 'input' ? TV.openInput : TV.launch)(t, function (err) {
-    if (err) toast('Could not open ' + t.name, t.hint || err.message || err.name || '');
+    if (err) toast(T('Could not open {0}', t.name), T(t.hint || err.message || err.name || ''));
   });
 }
 
@@ -225,44 +235,57 @@ function options() {
   var t = current(), list = [];
   if (!t) return;
   if (isHidden(t)) {
-    list.push(['Show again', function () { setHidden(HIDDEN.filter(function (k) { return k !== t.key; })); render(); toast(t.name + ' is back'); }]);
+    list.push([T('Show again'), function () { setHidden(HIDDEN.filter(function (k) { return k !== t.key; })); render(); toast(T('{0} is back', t.name)); }]);
   } else {
     if (inDock(t)) {
-      list.push(['Move', function () { liftAt(dockKeys().indexOf(t.key)); toast('Moving ' + t.name, 'left / right, then OK'); }]);
-      if (dockKeys().length > 1) list.push(['Remove from dock', function () {
+      list.push([T('Move'), function () { liftAt(dockKeys().indexOf(t.key)); toast(T('Moving {0}', t.name), T('left / right, then OK')); }]);
+      if (dockKeys().length > 1) list.push([T('Remove from dock'), function () {
         setDock(dockKeys().filter(function (k) { return k !== t.key; })); render();
-        toast(t.name + ' is out of the dock', 'it stays in All apps'); }]);
+        toast(T('{0} is out of the dock', t.name), T('it stays in All apps')); }]);
     } else {
-      list.push(['Add to dock', function () {
+      list.push([T('Add to dock'), function () {
         var keys = dockKeys();
-        if (keys.length >= DOCK_MAX) return toast('The dock is full', 'remove an app from it first');
+        if (keys.length >= DOCK_MAX) return toast(T('The dock is full'), T('remove an app from it first'));
         setDock(keys.concat([t.key])); render(); liftAt(keys.length);
-        toast(t.name + ' is in the dock', 'left / right to place it, then OK'); }]);
+        toast(T('{0} is in the dock', t.name), T('left / right to place it, then OK')); }]);
     }
-    if (t !== OWN) list.push(['Hide', function () {
+    if (t !== OWN) list.push([T('Hide'), function () {
       var keys = dockKeys();
-      if (keys.length === 1 && inDock(t)) return toast('The dock needs one app', 'add another first');
+      if (keys.length === 1 && inDock(t)) return toast(T('The dock needs one app'), T('add another first'));
       // The dock as it is now, without this app: the next one does not slip in.
       setDock(keys.filter(function (k) { return k !== t.key; }));
       setHidden(HIDDEN.concat([t.key])); render();
-      toast(t.name + ' is hidden', 'All apps, at the end: hold OK to show it again'); }]);
+      toast(T('{0} is hidden', t.name), T('All apps, at the end: hold OK to show it again')); }]);
   }
-  list.push(['Cancel', function () {}]);
-  var where = isHidden(t) ? 'Hidden' : inDock(t) ? 'In the dock' : 'In All apps';
-  showMenu(t, t.port ? 'HDMI ' + t.port + (t.connected ? '' : ' · nothing connected') : where, list, 0);
+  list.push([T('Cancel'), function () {}]);
+  var where = isHidden(t) ? T('Hidden') : inDock(t) ? T('In the dock') : T('In All apps');
+  showMenu(t, t.port ? 'HDMI ' + t.port + (t.connected === false ? ' · ' + T('nothing connected') : t.connected === null ? ' · ' + T('not reported by the TV') + (t.why ? ' (' + T(t.why) + ')' : '') : '') : where, list, 0);
 }
 
 // TV Home's own few settings. The rest (name, input names, seconds) is on the photo page, where there is a keyboard.
 function ownMenu(index) {
   var list = [
-    ['Clock: ' + (hour24 ? '24-hour' : '12-hour'), function () { hour24 = !hour24; TV.store('hour24', hour24); tick(); ownMenu(0); }, true],
-    ['Moving photos: ' + (still ? 'off' : 'on'), function () { still = !still; TV.store('still', still); Photos.drift(!still); ownMenu(1); }, true]
+    [T(hour24 ? 'Clock: 24-hour' : 'Clock: 12-hour'), function () { hour24 = !hour24; TV.store('hour24', hour24); tick(); ownMenu(0); }, true],
+    [T(still ? 'Moving photos: off' : 'Moving photos: on'), function () { still = !still; TV.store('still', still); Photos.drift(!still); ownMenu(1); }, true],
+    [T('Language: English'), function () { chooseLang(Lang.now() === 'it' ? 'en' : 'it'); ownMenu(2); }, true]
   ];
-  if (CONFIG.password) list.push(['Remove photo page password', function () {
-    TV.post('/tv/password', { remove: true }, function (r) { if (r) applyState(r); toast(r ? 'The password is removed' : 'Could not remove the password', r ? 'set a new one on the photo page' : 'the photo service does not answer'); }); }]);
-  list.push(['Close', function () {}]);
-  showMenu(OWN, CONFIG.address ? 'Photos, names and more on your phone: ' + CONFIG.address : TV.real ? 'The photo page is starting…' : 'Demo in a browser', list, index);
+  if (CONFIG.password) list.push([T('Remove photo page password'), function () {
+    TV.post('/tv/password', { remove: true }, function (r) { if (r) applyState(r); toast(r ? T('The password is removed') : T('Could not remove the password'), r ? T('set a new one on the photo page') : T('the photo service does not answer')); }); }]);
+  list.push([T('Close'), function () {}]);
+  showMenu(OWN, CONFIG.address ? T('Photos, names and more on your phone: {0}', CONFIG.address) : TV.real ? T('The photo page is starting…') : T('Demo in a browser'), list, index);
 }
+
+// ---- language: the TV's own, or the one chosen here or on the photo page --------------------------------
+function speak() {
+  Lang.set(CONFIG.lang); Lang.page();
+  ticked = ''; tick(); address(); loadApps(); loadInputs();
+}
+function chooseLang(l) {
+  langWait = CONFIG.lang = l;
+  TV.store('lang-wait', l); TV.store('config', CONFIG);
+  speak(); sendLang();
+}
+function sendLang() { TV.post('/tv/lang', { lang: langWait }, function (r) { if (r) applyState(r); }); }
 
 function showMenu(t, sub, list, index) {
   menu = { options: list, index: index };
@@ -351,8 +374,9 @@ function tick() {
   if (now === ticked) return;
   ticked = now;
   var clock = (hour24 ? ('0' + h).slice(-2) : String(h % 12 || 12)) + ':' + m;
-  var part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : h < 23 ? 'Good evening' : 'Good night';
-  var date = d.toLocaleDateString(navigator.language || 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  var part = h < 5 ? T('Good night') : h < 12 ? T('Good morning') : h < 18 ? T('Good afternoon') : h < 23 ? T('Good evening') : T('Good night');
+  var date = d.toLocaleDateString(Lang.locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  date = date.charAt(0).toUpperCase() + date.slice(1);
   [['clock', clock], ['greet', CONFIG.name ? part + ', ' + CONFIG.name : part], ['date', date]].forEach(function (x) {
     if ($(x[0]).textContent !== x[1]) $(x[0]).textContent = x[1];
   });
@@ -364,11 +388,15 @@ function tick() {
 var rev = null, misses = 0, linked = false;
 function applyState(s) {
   rev = s.rev;
-  CONFIG = { name: s.name, inputs: s.inputs, seconds: s.seconds, password: s.password, address: s.ip ? 'http://' + s.ip + ':' + s.port : '' };
+  if (langWait === s.lang) { langWait = null; TV.store('lang-wait', null); }
+  else if (langWait !== null) { s.lang = langWait; sendLang(); }
+  var other = s.lang !== (CONFIG.lang || '');
+  CONFIG = { name: s.name, inputs: s.inputs, seconds: s.seconds, password: s.password, lang: s.lang, address: s.ip ? 'http://' + s.ip + ':' + s.port : '' };
   TV.store('config', CONFIG);
   Photos.seconds(s.seconds);
   Photos.set(s.photos);
   nameInputs(); tick(); address();
+  if (other) speak();
   if (!lifted) render();
 }
 // Photos that could not be loaded (the network just after standby): asked for again a minute later.
@@ -389,13 +417,29 @@ function heartbeat() {
 }
 function address() {
   var ip = TV.address();
-  $('address').textContent = linked && CONFIG.address ? 'IP address  ' + CONFIG.address.replace(/^http:\/\/|:\d+$/g, '') + '      ·      Photos  ' + CONFIG.address
-    : ip ? 'IP address  ' + ip : '';
+  $('address').textContent = linked && CONFIG.address ? T('IP address') + '  ' + CONFIG.address.replace(/^http:\/\/|:\d+$/g, '') + '      ·      ' + T('Photos') + '  ' + CONFIG.address
+    : ip ? T('IP address') + '  ' + ip : '';
 }
 
 // ---- start, and coming back to Home --------------------------------------------------------------------------
 function loadApps(live) { TV.apps(function (list) { APPS = list; if (!lifted) render(); }, live); }
-function loadInputs() { TV.inputs(function (list) { if (list.length || !INPUTS.length) INPUTS = list; nameInputs(); if (!lifted) render(); }); }
+var silent = 0;                           // times the TV did not name its inputs
+function loadInputs() {
+  TV.inputs(function (list) {
+    INPUTS = list;
+    var used = TV.store('used-ports') || [], now = list.filter(function (t) { return t.port && t.connected; }).map(function (t) { return t.port; });
+    now.forEach(function (p) { if (used.indexOf(p) === -1) used.push(p); });
+    TV.store('used-ports', used);
+    // Also once into a dock that was arranged before 1.2, unless it has inputs already.
+    if (list.length && list[0].connected === null) silent++;
+    if ((now.length || silent > 2) && !TV.store('input-tiles')) {
+      TV.store('input-tiles', true);
+      if (DOCK && DOCK.length && !/input:/.test(DOCK.join())) setDock(DOCK.concat(inputsInUse()).slice(0, Math.max(DOCK_MAX, DOCK.length)));
+    }
+    nameInputs();
+    if (!lifted) render();
+  });
+}
 function home() { releaseKeys(); closeMenu(); lifted = false; $('toast').classList.remove('show'); go('dock'); }
 
 document.addEventListener('visibilitychange', function () {
@@ -414,6 +458,7 @@ function fit() {
 window.addEventListener('resize', fit);
 
 fit();
+Lang.page();
 Photos.drift(!still);
 if (CONFIG.seconds) Photos.seconds(CONFIG.seconds);
 tick(); setInterval(tick, 1000);

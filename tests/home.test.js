@@ -23,12 +23,12 @@ function fakeTizen(o) {
       getCurrentApplication: () => ({ appInfo: { id: 'TVHomeS001.home', packageId: 'TVHomeS001' } }),
       getAppsInfo: (ok, no) => o.appsFail-- > 0 ? no(new Error('busy')) : setTimeout(() => ok(window.INSTALLED), 20),
       launch: (id, ok, no) => id === 'com.samsung.tv.home.media' || id === window.REFUSE ? no(new Error('NotFoundError')) : (log.launched.push(id), ok()),
-      launchAppControl: (c, id, ok) => { log.service.push([id, c.data[0].key, c.data[0].value[0]]); ok(); }
+      launchAppControl: (c, id, ok) => { (id === 'org.tizen.tv-viewer' ? log.viewer = c.data.map(d => d.key + '=' + d.value[0]) : log.service.push([id, c.data[0].key, c.data[0].value[0]])); ok(); }
     },
     package: { setPackageInfoEventListener: l => { window.PKG = l; }, getPackageInfo: (id, ok, no) => no(new Error('no')) },
-    systeminfo: { getPropertyValue: (p, ok, no) => p === 'VIDEOSOURCE' ? ok({ connected: [{ type: 'HDMI', number: 1 }, { type: 'TV', number: 1 }], disconnected: [{ type: 'HDMI', number: 2 }] }) : p === 'WIFI_NETWORK' ? ok({ ipAddress: '192.168.1.50' }) : no(new Error('no')) },
-    tvwindow: { setSource: (s, ok, no, type) => { log.source = s.type + s.number + type; ok(); } },
-    time: { getTimeFormat: () => 'h:m:s' }
+    systeminfo: { getPropertyValue: (p, ok, no) => p === 'VIDEOSOURCE' ? window.MUTE ? no(new Error(window.MUTE)) : ok({ connected: [{ type: 'HDMI', number: 1 }, { type: 'TV', number: 1 }], disconnected: [{ type: 'HDMI', number: 2 }] }) : p === 'WIFI_NETWORK' ? ok({ ipAddress: '192.168.1.50' }) : no(new Error('no')) },
+    tvwindow: { setSource: (s, ok, no, type) => { if (window.MUTE) return no(new Error('no')); log.source = s.type + s.number + type; ok(); } },
+    time: { getTimeFormat: () => 'h:m:s ap' }
   };
 }
 (async () => {
@@ -57,8 +57,8 @@ function fakeTizen(o) {
     // The TV is still busy (the first answer fails): the dock is never empty, then the apps come.
     await page.goto(PAGE);
     assert.deepEqual(await dock(), ['TV Home']);
-    await page.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 6);
-    assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Settings']);
+    await page.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 7);
+    assert.deepEqual(await dock(), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'HDMI 1', 'Settings']);   // HDMI 1: something is connected
     assert.deepEqual(await grid('gridApps'), ['Netflix', 'YouTube', 'Disney+', 'Spotify', 'Jellyfin', 'Internet', 'Vetro', 'Apps', 'Alpha', 'Beta', 'Weather Channel', 'Settings', 'Samsung Home', 'TV Home']);
     assert.deepEqual(await grid('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2']);
     assert.equal(await page.textContent('#clock'), '21:46'); assert.equal(await page.textContent('#greet'), 'Good evening');
@@ -92,7 +92,7 @@ function fakeTizen(o) {
     assert.deepEqual(await grid('gridHidden'), ['Alpha']);
     for (let i = 0; i < 4; i++) await key(D); assert.equal(await focus(), 'Alpha'); await key(OK, HOLD); await pick('Show again');
     assert.deepEqual(await grid('gridHidden'), []);
-    assert.equal(await focus(), 'HDMI 2'); await key(L); await key(OK, HOLD); await pick('Add to dock'); await key(L); await key(OK);
+    assert.equal(await focus(), 'HDMI 2'); await key(L); await key(OK, HOLD); await pick('Remove from dock'); await key(OK, HOLD); await pick('Add to dock'); await key(L); await key(OK);
     assert.deepEqual(await dock(), ['Spotify', 'Netflix', 'YouTube', 'Disney+', 'Jellyfin', 'HDMI 1', 'Settings']);
     await key(OK); assert.equal((await log()).source, 'HDMI1MAIN'); assert.equal((await log()).launched.pop(), 'org.tizen.tv-viewer');
 
@@ -110,6 +110,10 @@ function fakeTizen(o) {
     phone.on('dialog', d => d.accept());
     await phone.goto('http://127.0.0.1:8651/');
     await phone.setInputFiles('#file', [user, path.join(__dirname, '../app/photos/03-dusk.jpg')]);
+    // The first is framed by hand, the second goes along.
+    await phone.waitForSelector('#framer[open]'); assert.equal(await phone.textContent('#framer-title'), 'Photo 1 of 2'); await wait(300);
+    if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, 'frame.jpg'), type: 'jpeg', quality: 88 });
+    await phone.click('#frame-all');
     await phone.waitForFunction(() => document.querySelectorAll('.deck-card').length === 2);
     await phone.fill('#name', 'Sam'); await phone.fill('#in1', 'PS5'); await phone.click('#settings .save');
     await page.waitForFunction(() => document.getElementById('greet').textContent === 'Good evening, Sam', null, { timeout: 9000 });
@@ -123,9 +127,21 @@ function fakeTizen(o) {
     // TV Home's own menu: the clock, and the way out of a forgotten password.
     await page.waitForFunction(() => CONFIG.password === true, null, { timeout: 9000 });
     await key(D); await page.evaluate(() => { drawerIndex = drawerList().indexOf(OWN); focus(); }); await key(OK);
-    assert.deepEqual(await menu(), ['Clock: 24-hour', 'Moving photos: on', 'Remove photo page password', 'Close']); await shot('settings');
+    assert.deepEqual(await menu(), ['Clock: 24-hour', 'Moving photos: on', 'Language: English', 'Remove photo page password', 'Close']); await shot('settings');
     await key(OK); assert.equal(await page.textContent('#clock'), '9:46'); assert.equal((await menu())[0], 'Clock: 12-hour'); await key(OK);
     await pick('Remove photo page password'); await page.waitForFunction(() => CONFIG.password === false);
+
+    // Italian: chosen on the TV, the phone page follows; and the other way round.
+    await key(OK); await pick('Language: English'); assert.deepEqual(await menu(), ['Orologio: 24 ore', 'Foto in movimento: sì', 'Lingua: Italiano', 'Chiudi']); await shot('it-menu'); await key(BACK); await key(BACK);
+    assert.equal(await page.textContent('#greet'), 'Buonasera, Sam'); assert.equal(await page.textContent('#date'), 'Venerdì 25 dicembre');
+    assert.ok((await dock()).includes('Impostazioni')); assert.deepEqual(await page.$$eval('.drawer h2', a => a.map(x => x.textContent)), ['App', 'Ingressi', 'Nascoste']); await shot('it-home');
+    await page.waitForFunction(() => /^Indirizzo IP .* Foto {2}http/.test(document.getElementById('address').textContent)); await key(D); await shot('it-apps'); await key(BACK);
+    await phone.reload(); await phone.waitForFunction(() => /^2 foto · 30 s ciascuna/.test(document.getElementById('summary').textContent));
+    assert.equal(await phone.textContent('h1'), 'Foto'); assert.equal(await phone.inputValue('#lang'), 'it'); assert.equal(await phone.getAttribute('#name', 'placeholder'), 'nessuno');
+    if (SHOTS) { await wait(1500); await phone.screenshot({ path: path.join(SHOTS, 'it-phone.jpg'), fullPage: true, type: 'jpeg', quality: 88 }); }
+    await phone.fill('#name', 'Alex'); await phone.selectOption('#lang', 'en'); await phone.waitForFunction(() => document.querySelector('h1').textContent === 'Photos');
+    assert.equal(await phone.inputValue('#name'), 'Alex', 'what is being typed stays'); assert.match(await phone.textContent('#summary'), /^2 photos/);
+    await page.waitForFunction(() => document.getElementById('greet').textContent === 'Good evening, Sam', null, { timeout: 9000 });
 
     // Home pressed again, and coming back from an app: always the dock. A new app shows up, a missing one keeps its place.
     await page.evaluate(() => window.dispatchEvent(new Event('appcontrol'))); assert.equal(await page.evaluate(() => area), 'dock');
@@ -157,15 +173,39 @@ function fakeTizen(o) {
     const [id, k, v] = (await log()).service[0]; assert.equal(id, 'TVHomeS001.svc'); assert.equal(k, 'tvhome_key'); assert.match(v, /^[0-9a-f]{32}$/);
     await key(R); assert.ok(await focus());
 
-    // A dock arranged with 1.0 gets the Settings tile once; removed, it stays away.
+    // A dock arranged with 1.0 gets the Settings tile and the inputs in use once; removed, it stays away.
     const old = await browser.newPage(); await old.goto(PAGE);
     await old.evaluate(() => { localStorage.clear(); localStorage.setItem('tvhome.dock', '["org.tizen.netflix-app","org.tizen.browser"]'); }); await old.reload();
-    const keys = () => old.evaluate(() => dockKeys().join()); assert.equal(await keys(), 'org.tizen.netflix-app,org.tizen.browser,tv-settings');
+    const keys = () => old.evaluate(() => dockKeys().join()); assert.equal(await keys(), 'org.tizen.netflix-app,org.tizen.browser,tv-settings,input:hdmi1,input:hdmi2');
     await old.evaluate(() => setDock(dockKeys().slice(0, 2))); await old.reload(); assert.equal(await keys(), 'org.tizen.netflix-app,org.tizen.browser'); await old.close();
+
+    // An Italian TV, nothing chosen; without the photo service a choice is kept for later.
+    const italy = await (await browser.newContext({ locale: 'it-IT' })).newPage(); await italy.addInitScript(fakeTizen, { icon, generic, appsFail: 0 }); await italy.goto(PAGE);
+    await italy.waitForFunction(() => /Impostazioni/.test(document.getElementById('dockRow').textContent)); assert.match(await italy.textContent('#greet'), /^Buon/); assert.match(await italy.textContent('.more'), /Tutte le app/);
+    assert.equal((await italy.$$eval('#gridInputs .label', a => a.map(x => x.textContent)))[0], 'TV in diretta');
+    await italy.evaluate(() => chooseLang('en')); await italy.reload(); assert.match(await italy.textContent('#greet'), /^Good/); assert.equal(await italy.evaluate(() => TV.store('lang-wait')), 'en');
+    await italy.evaluate(() => { TV.post = (p, d) => { window.SENT = [p, d.lang]; }; applyState({ rev: 1, name: '', lang: '', inputs: {}, seconds: 30, photos: [], ip: '1.2.3.4', port: 8651 }); });
+    assert.deepEqual(await italy.evaluate(() => [window.SENT, Lang.now()]), [['/tv/lang', 'en'], 'en']); await italy.close();
+
+    // A TV that does not name its inputs: HDMI 1 to 4 all the same, opened the other way; asked again, it does.
+    const mute = await (await browser.newContext({ locale: 'en-GB' })).newPage(); await mute.addInitScript(fakeTizen, { icon, generic, appsFail: 0 }); await mute.addInitScript(() => { if (!localStorage.said) window.MUTE = 'NotSupportedError'; }); await mute.goto(PAGE);
+    const row = id => mute.$$eval('#' + id + ' .label', a => a.map(x => x.textContent));
+    await mute.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 10);
+    assert.deepEqual(await row('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4']); assert.deepEqual((await row('dockRow')).slice(5), ['HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4', 'Settings']);
+    await mute.evaluate(() => { dockIndex = 6; focus(); options(); }); assert.match(await mute.textContent('#menuSub'), /^HDMI 2 · not reported by the TV \(/); await mute.evaluate(() => { closeMenu(); open(); });
+    assert.deepEqual(await mute.evaluate(() => window.LOG.viewer), ['change_source=14', 'sourceType=14', 'sourceName=HDMI 2', 'sourceIcon=/usr/apps/com.samsung.tv.theme-resource/shared/res/org.tizen.menu/Settings_Popup/device_icon/r_icon_device_s_hdmi2.webp', 'mbrIndex=-2']);
+    await mute.evaluate(() => { tizen.tvwindow.getVideoSource = ok => ok({ connected: [{ type: 'HDMI', number: 3 }], disconnected: [{ type: 'HDMI', number: 1 }] }); });
+    await mute.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 7, null, { timeout: 9000 }); assert.deepEqual(await row('gridInputs'), ['HDMI 1', 'HDMI 3']); assert.equal((await row('dockRow'))[5], 'HDMI 3');
+    // Opening All apps asks again, too.
+    await mute.evaluate(() => { tizen.systeminfo.getPropertyValue = (p, ok) => ok({ connected: [{ type: 'HDMI', number: 3 }, { type: 'HDMI', number: 4 }], disconnected: [] }); go('drawer'); }); await wait(100); assert.deepEqual(await row('gridInputs'), ['HDMI 3', 'HDMI 4']);
+    // A dock arranged before gets them once.
+    await mute.evaluate(() => { localStorage.clear(); localStorage.setItem('said', 1); localStorage.setItem('tvhome.dock', '["org.tizen.netflix-app"]'); localStorage.setItem('tvhome.settings-tile', 'true'); }); await mute.reload();
+    await mute.waitForFunction(() => dockKeys().join() === 'org.tizen.netflix-app,input:hdmi1'); await mute.evaluate(() => setDock(['org.tizen.netflix-app'])); await mute.reload(); await mute.waitForFunction(() => INPUTS.length === 3);
+    assert.equal(await mute.evaluate(() => dockKeys().join()), 'org.tizen.netflix-app'); await mute.close();
 
     // As demo in a plain browser, and with twelve apps in the dock.
     const demo = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    await demo.goto(PAGE); await demo.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 6);
+    await demo.goto(PAGE); await demo.waitForFunction(() => document.querySelectorAll('#dockRow .tile').length === 8);
     await demo.evaluate(() => { setDock(tiles().slice(0, 12).map(t => t.key)); render(); });
     const box = await demo.$eval('#dock', d => { const r = d.getBoundingClientRect(); return [r.left, r.right]; }); assert.ok(box[0] >= 60 && box[1] <= 1220, 'twelve tiles fit: ' + box);
     if (SHOTS) { await wait(2500); await demo.screenshot({ path: path.join(SHOTS, 'twelve.jpg'), type: 'jpeg' }); }

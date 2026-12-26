@@ -33,7 +33,7 @@ var TV = (function () {
   var NOISE = /service|worker|preview|promotion|plugin|sdk|daemon|agent|dummy|factory|e-?manual|test|account|privacy|security|adplayer|^ep[ -]/i;
   var INTERNAL = ['WykOS4t4F0.cmsWebApp', 'ByJlgt0XeD.CastSettingsApp', '2022ePop01.SmartTV', 'w2VwCK465D.OTApp'];
   var SYSTEM = { 'org.tizen.netflix-app': '', 'org.tizen.primevideo': '', 'org.tizen.apple.apple-music': '', 'com.samsung.tv.aria-video': 'Apple TV',
-    'com.samsung.tv.cobalt-yt': 'YouTube', 'org.tizen.browser': 'Internet', 'com.samsung.tv.gallery': 'Gallery',
+    'com.samsung.tv.cobalt-yt': 'YouTube', 'org.tizen.browser': 'Internet', 'com.samsung.tv.gallery': 'Gallery',   // names as in lang.js
     'com.samsung.tv.store': 'Apps', 'com.samsung.tv.tvplus': 'Samsung TV Plus' };
   var SAMSUNG_HOME = ['com.samsung.tv.home.media', 'com.samsung.tv.csfs', 'com.samsung.tv.coba.newhome'];
 
@@ -43,7 +43,7 @@ var TV = (function () {
     list.slice().sort(function (a, b) { return own(a) - own(b); }).forEach(function (a) {   // Samsung's own first, see below
       if (!a || !a.id || a.id === me) return;
       if (SAMSUNG_HOME.indexOf(a.id) !== -1) { home = home || a; return; }
-      var system = SYSTEM.hasOwnProperty(a.id), name = String((system && SYSTEM[a.id]) || a.name || '').trim();
+      var system = SYSTEM.hasOwnProperty(a.id), name = String((system && T(SYSTEM[a.id])) || a.name || '').trim();
       if (!name) return;
       if (!system && (a.show === false || INTERNAL.indexOf(a.id) !== -1 || !(STORE_ID.test(a.id) || NUMERIC_ID.test(a.id)) || NOISE.test(a.id + ' ' + name))) return;
       // Some TVs list YouTube twice, Samsung's and the store's: one tile, for
@@ -63,7 +63,7 @@ var TV = (function () {
       return (a === -1 ? 99 : a) - (b === -1 ? 99 : b) || x.name.localeCompare(y.name);
     });
     // Samsung's own settings menu; the TV does not list it as an app.
-    out.push({ key: 'tv-settings', id: 'org.tizen.menu', name: 'Settings', kind: 'app', svg: ICONS.gear, color: '#5b6270', hint: 'use the settings button on the remote' });
+    out.push({ key: 'tv-settings', id: 'org.tizen.menu', name: T('Settings'), kind: 'app', svg: ICONS.gear, color: '#5b6270', hint: 'use the settings button on the remote' });
     if (home) out.push({ key: 'samsung-home', id: home.id, ids: [home.id].concat(SAMSUNG_HOME.filter(function (x) { return x !== home.id; })), name: 'Samsung Home', kind: 'app', svg: ICONS.home, color: '#2f4f9e' });
     return out;
   }
@@ -106,29 +106,59 @@ var TV = (function () {
 
   // ---- inputs -----------------------------------------------------------------------
   // Every HDMI port, also the unplugged ones: a console that is off must not
-  // lose its place in the dock.
+  // lose its place in the dock. A TV that does not name its inputs, or not yet
+  // (just switched on), gets the ones it named last, else TV and HDMI 1 to 4, and is
+  // asked again for a while.
+  var inputTries = 0, inputRetry = null;
+  function inputTile(port, connected, source) {
+    return { key: port ? 'input:hdmi' + port : 'input:tv', id: '', kind: 'input', port: port, name: port ? 'HDMI ' + port : T('Live TV'), sub: '',
+      connected: connected, source: source, color: port ? '#6d7480' : '#d4566f' };
+  }
   function inputs(cb) {
-    var done = once(8000, function (err, v) {
-      if (err || !v) return cb([]);
+    clearTimeout(inputRetry);
+    var done = once(16000, function (err, v) {
       var out = [];
-      [[v.connected, true], [v.disconnected, false]].forEach(function (g) {
+      [[v && v.connected, true], [v && v.disconnected, false]].forEach(function (g) {
         for (var i = 0; g[0] && i < g[0].length; i++) {
-          var s = g[0][i], tv = s.type === 'TV';
-          if (!tv && s.type !== 'HDMI') continue;
-          out.push({ key: tv ? 'input:tv' : 'input:hdmi' + s.number, id: '', kind: 'input', port: tv ? 0 : s.number,
-            name: tv ? 'Live TV' : 'HDMI ' + s.number, sub: '', connected: g[1], source: s, color: tv ? '#d4566f' : '#6d7480' });
+          var s = g[0][i], type = String(s && s.type), port = Number(s && s.number) || Number((/\d+$/.exec(type) || [])[0]);
+          if (type === 'TV') out.push(inputTile(0, g[1], s));
+          else if (/^HDMI/i.test(type) && port > 0) out.push(inputTile(port, g[1], s));
         }
       });
-      cb(out.sort(function (a, b) { return a.port - b.port; }).filter(function (t, i, all) { return !i || all[i - 1].key !== t.key; }));
+      out = out.sort(function (a, b) { return a.port - b.port; }).filter(function (t, i, all) { return !i || all[i - 1].key !== t.key; });
+      if (out.some(function (t) { return t.port; })) {
+        inputTries = 0;
+        store('ports', out.map(function (t) { return t.port; }));
+        return cb(out);
+      }
+      if (inputTries < 8) inputRetry = setTimeout(function () { inputs(cb); }, Math.min(60000, 2000 * Math.pow(2, inputTries++)));
+      var why = (err && (err.name || err.message)) || (v ? 'no HDMI in its list' : '');
+      cb((store('ports') || [0, 1, 2, 3, 4]).map(function (p) { var t = inputTile(p, null, null); t.why = why; return t; }));   // null: not known
     });
     if (!REAL) return done(null, DEMO.sources);
-    try { tizen.systeminfo.getPropertyValue('VIDEOSOURCE', function (v) { done(null, v); }, done); } catch (e) { done(e); }
+    // Older TVs have the list in another place, too.
+    function older(e) { try { tizen.tvwindow.getVideoSource(function (v) { done(null, v); }, function () { done(e); }); } catch (x) { done(e); } }
+    var first = once(7000, function (e, v) { if (e || !v || !((v.connected || []).length + (v.disconnected || []).length)) older(e || new Error('empty list')); else done(null, v); });
+    try { tizen.systeminfo.getPropertyValue('VIDEOSOURCE', function (v) { first(null, v); }, function (e) { first(e || new Error('refused')); }); } catch (e) { first(e); }
   }
-  // Set the TV's source, then bring up Samsung's own screen for it.
+  // Set the TV's source, then bring up Samsung's own screen for it. setSource
+  // only takes what the TV itself named; without that, or if it is refused, the
+  // screen is asked to change the source, as Samsung's Source menu does (this
+  // way as Settle's Control Center, which has it from APL Launcher).
   function openInput(t, cb) {
     if (!REAL) return cb(null);
-    var done = once(10000, function (err) { if (err) cb(err); else launch({ id: VIEWER }, cb); });
+    var done = once(5000, function (err) { if (err) byViewer(t, cb); else launch({ id: VIEWER }, cb); });
+    if (!t.source) return done(new Error('refused'));
     try { tizen.tvwindow.setSource(t.source, function () { done(null); }, function (e) { done(e || new Error('refused')); }, 'MAIN'); } catch (e) { done(e); }
+  }
+  function byViewer(t, cb) {
+    var n = String(t.port ? 12 + t.port : 0), done = once(10000, function (e) { cb(e); });   // Samsung's numbers: TV 0, HDMI 1 to 4 = 13 to 16
+    try {
+      var data = [['change_source', n], ['sourceType', n], ['sourceName', t.port ? 'HDMI ' + t.port : 'TV'],
+        ['sourceIcon', '/usr/apps/com.samsung.tv.theme-resource/shared/res/org.tizen.menu/Settings_Popup/device_icon/r_icon_device_s_' + (t.port ? 'hdmi' + t.port : 'tv') + '.webp'], ['mbrIndex', '-2']].map(function (x) { return new tizen.ApplicationControlData(x[0], [x[1]]); });
+      tizen.application.launchAppControl(new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, data), VIEWER,
+        function () { done(null); }, function (e) { done(e || new Error('refused')); });
+    } catch (e) { done(e); }
   }
 
   // ---- icons ------------------------------------------------------------------------
@@ -276,7 +306,6 @@ var TV = (function () {
     real: REAL, store: store, apps: apps, onAppsChanged: onAppsChanged, launch: launch, inputs: inputs, openInput: openInput, icon: icon, connect: connect,
     post: function (path, data, cb) { if (!base) return cb(null); request('POST', base + path, data, function (st, r) { cb(st === 200 ? r : null); }); },
     photoUrl: function (name) { return base + '/tv/photo?name=' + encodeURIComponent(name) + '&k=' + key; },
-    address: function () { return addresses[0] || ''; },
-    clock24: function () { try { return !/ap/.test(tizen.time.getTimeFormat()); } catch (e) { return true; } }
+    address: function () { return addresses[0] || ''; }
   };
 })();

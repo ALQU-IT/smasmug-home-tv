@@ -17,8 +17,8 @@ Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro.
 
 1. On the TV: open **Apps**, type **12345**, switch **Developer Mode** on, set **Host PC IP** to your computer's
    address and restart the TV.
-2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.1.0.wgt`](dist/TV-Home-1.1.0.wgt). Or on the command line:
-   `apps2samsung-cli install dist/TV-Home-1.1.0.wgt --tv <tv-ip>`
+2. In Apps2Samsung, choose your TV and **Custom WGT / TPK**, then [`dist/TV-Home-1.2.0.wgt`](dist/TV-Home-1.2.0.wgt). Or on the command line:
+   `apps2samsung-cli install dist/TV-Home-1.2.0.wgt --tv <tv-ip>`
 3. Open **TV Home** on the TV once.
 
 ## Put it on the Home button
@@ -41,7 +41,7 @@ The TV's own settings are the **Settings** tile in the dock.
 | ▼ | All apps (▲ or Back to return) |
 | ▲ | photos only (◀ ▶ change the photo; ▼, OK or Back to return) |
 
-The **TV Home** tile in All apps has the clock format, moving photos on/off, and a way out of a forgotten password.
+The **TV Home** tile in All apps has the clock format, moving photos on/off, the language, and a way out of a forgotten password.
 
 ## Photos, names and password
 
@@ -50,14 +50,24 @@ set the seconds per photo, the name in the greeting, the names of the HDMI input
 
 <img src="docs/photo-page.jpg" alt="The photo page on a phone" width="300">
 
+When you add a photo, a 16:9 frame shows what the TV will: drag the photo, zoom, centre or rotate it. **Add all** takes the
+other photos as they come: centred, a little above the middle so that faces stay in.
+
 Until you add photos, the TV shows four built-in pictures. Up to 200 photos, 400 MB in all.
 
 Without a password, anyone on your home network can use that page. It can only manage photos and these settings, other
 websites cannot use it, and nothing leaves your home.
 
+## Language
+
+English and Italian. TV Home follows the language of the TV, and the photo page that of the phone, until you choose one
+in the **TV Home** tile or on the photo page: that one then counts for both. The texts are in `app/lang.js`.
+
 ## What is different from the LG version
 
 - **No Uninstall** in the options: a Samsung app may not do that without root. Use Samsung's Apps or Vetro.
+- **Inputs**: a TV that does not tell apps its inputs gets TV and HDMI 1 to 4 anyway; hide the ones it does not have. Hold OK on
+  one to see what the TV answered.
 - **Input names** are set on the phone page; Samsung does not tell apps the names from its Source menu.
 - **Icons**: tiles use the app's own icon where the TV lets it be read, otherwise its name on a colour.
 
@@ -80,12 +90,14 @@ npm test         # needs Playwright
 |---|---|
 | `app/app.js` | dock, All apps, options, remote |
 | `app/tv.js` | everything that talks to the TV |
+| `app/lang.js` | the Italian texts |
 | `app/photos.js` | background photos and the frosted glass |
 | `app/service/main.js` | the photo service and phone page (`app/photos-ui/`) |
 
 ## Credits
 
 Design, photo page and photo service: [TV Home for LG](https://github.com/lg-home-slideshow/lg-webos-tv-home) (MIT).
-How Samsung TVs list apps, icons and inputs: [Settle](https://github.com/SherrySingh03/settle) (MIT).
+How Samsung TVs list apps, icons and inputs: [Settle](https://github.com/SherrySingh03/settle) (MIT), and through it
+switching inputs without the TV's list: [APL Launcher](https://github.com/Knikt/APL-Launcher-for-TizenOS) (MIT).
 Font: [Inter](https://github.com/rsms/inter) (OFL, `app/fonts/LICENSE-Inter.txt`). [MIT](LICENSE) licence.
 Not affiliated with Samsung.
