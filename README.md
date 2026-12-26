@@ -1,6 +1,6 @@
 # TV Home for Samsung TVs
 
-The calm Home screen of [TV Home for LG](https://github.com/lg-home-slideshow/lg-webos-tv-home)
+The calm Home screen of [TV Home for LG](https://github.com/ALQU-IT/lg-webos-tv-home)
 as an app for Samsung TVs: your photos, the clock, and your apps in a dock.
 
 ![Home](docs/home.jpg)
