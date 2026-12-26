@@ -131,37 +131,39 @@ function pointer(el, where, i) {
   });
 }
 
-// Rebuilt only when something in it changed: the TV answers with the same list
-// every time Home comes back.
-var drawn = '';
+// The dock and each part of All apps are rebuilt only when something in them
+// changed: the TV answers with the same list every time Home comes back, and
+// moving a dock tile leaves All apps alone.
+var drawn = {};
+function fill(box, list, where, first) {
+  var now = JSON.stringify([first, list.map(function (t) { return [t.key, t.name, t.sub, t.iconPath]; })]);
+  if (drawn[box.id] === now) return false;
+  drawn[box.id] = now;
+  box.innerHTML = '';
+  list.forEach(function (t, i) { box.appendChild(tile(t, where, first + i)); });
+  return true;
+}
 function render() {
-  var dl = dockList(), n = dl.length, row = $('dockRow'), at = 0;
-  var now = JSON.stringify([dl].concat(sections().map(function (s) { return s[0]; })).map(function (list) {
-    return list.map(function (t) { return [t.key, t.name, t.sub, t.iconPath]; }); }));
-  if (now === drawn) return focus();
-  drawn = now;
-  // More tiles than fit at full size get narrower.
-  var w = Math.min(TILE_W, Math.floor((DOCK_SPACE - (n - 1) * GAP) / n)), k = w / TILE_W, dock = $('dock');
-  dock.style.setProperty('--w', w + 'px');
-  dock.style.setProperty('--h', Math.round(TILE_H * k) + 'px');
-  dock.style.setProperty('--r', Math.round(RADIUS * Math.max(k, .6)) + 'px');
-  dock.style.setProperty('--gap', Math.round(GAP * Math.max(k, .7)) + 'px');
-  row.innerHTML = '';
-  dl.forEach(function (t, i) { row.appendChild(tile(t, 'dock', i)); });
+  var dl = dockList(), n = dl.length, at = 0;
+  if (fill($('dockRow'), dl, 'dock', 0)) {
+    // More tiles than fit at full size get narrower.
+    var w = Math.min(TILE_W, Math.floor((DOCK_SPACE - (n - 1) * GAP) / n)), k = w / TILE_W, dock = $('dock');
+    dock.style.setProperty('--w', w + 'px');
+    dock.style.setProperty('--h', Math.round(TILE_H * k) + 'px');
+    dock.style.setProperty('--r', Math.round(RADIUS * Math.max(k, .6)) + 'px');
+    dock.style.setProperty('--gap', Math.round(GAP * Math.max(k, .7)) + 'px');
+    if (n !== glassFor) { glassFor = n; Photos.glass(); }
+  }
   sections().forEach(function (s) {
     var grid = $(s[1]);
-    grid.innerHTML = '';
-    grid.previousElementSibling.style.display = grid.style.display = s[0].length ? '' : 'none';
-    s[0].forEach(function (t) { grid.appendChild(tile(t, 'drawer', at++)); });
+    if (fill(grid, s[0], 'drawer', at)) grid.previousElementSibling.style.display = grid.style.display = s[0].length ? '' : 'none';
+    at += s[0].length;
   });
   dockIndex = Math.max(0, Math.min(dockIndex, n - 1));
   drawerIndex = Math.max(0, Math.min(drawerIndex, at - 1));
-  // The dock's glass shows the part of the blurred photo that is behind it.
-  var frost = $('dockFrost');
-  frost.style.left = -dock.offsetLeft + 'px';
-  frost.style.top = -($('dockWrap').offsetTop + dock.offsetTop) + 'px';
   focus();
 }
+var glassFor = 0;                         // tiles in the dock its glass was drawn for
 
 function focus() {
   var old = document.querySelectorAll('.tile.focus, .tile.lifted'), i;
@@ -199,8 +201,8 @@ function open() {
   var t = current();
   if (!t) return;
   if (t === OWN) return ownMenu(0);
-  toast(T(t.kind === 'input' ? 'Switching to {0}' : 'Opening {0}', t.name));
-  (t.kind === 'input' ? TV.openInput : TV.launch)(t, function (err) {
+  toast(T(t.kind === 'input' ? 'Switching to {0}' : 'Opening {0}', t.name), t.kind === 'settings' && !TV.store('settings-asked') ? T('if the TV asks, choose Allow') : '');
+  (t.kind === 'input' ? TV.openInput : t.kind === 'settings' ? TV.openSettings : TV.launch)(t, function (err) {
     if (err) toast(T('Could not open {0}', t.name), T(t.hint || err.message || err.name || ''));
   });
 }

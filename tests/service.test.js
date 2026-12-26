@@ -1,6 +1,6 @@
 // The photo service on its own: who may use it, photos, settings, password.
 'use strict';
-const assert = require('assert').strict, fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
+const assert = require('assert').strict, fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), https = require('https'), { spawn, execFileSync } = require('child_process');
 const PORT = 18651, KEY = 'a'.repeat(32), data = fs.mkdtempSync(path.join(os.tmpdir(), 'tvhome-'));
 // Pictures as far as the service looks at them: a header with a size, then anything.
 const jpg = (w, h) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3]), Buffer.alloc(500, 7)]);
@@ -17,7 +17,7 @@ function call(method, url, body, headers, host) {
     r.on('error', no); r.end(b);
   });
 }
-const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || 'node', [path.join(__dirname, '../app/service/main.js'), '--dev', '--port', PORT, '--data', data]); p.stdout.on('data', d => /http:/.test(d) && ok(p)); p.stderr.pipe(process.stderr); });
+const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || 'node', [path.join(__dirname, '../app/service/main.js'), '--dev', '--port', PORT, '--data', data, '--remote', PORT + 1, '--remote-plain', PORT + 2]); p.stdout.on('data', d => /http:/.test(d) && ok(p)); p.stderr.pipe(process.stderr); });
 (async () => {
   let p = await start();
   try {
@@ -100,6 +100,23 @@ const start = () => new Promise(ok => { const p = spawn(process.env.TV_NODE || '
     assert.equal((await call('POST', '/api/login', { password: 'secret2' })).status, 429);
     s = (await call('POST', '/tv/password?k=' + KEY, { remove: true })).json; assert.equal(s.password, false);
     assert.equal((await call('GET', '/api/photos')).status, 200);
+
+    // Samsung's settings: the Menu key through the TV's network remote, which gives a token once.
+    const keys = [], asked = []; let answer = { event: 'ms.channel.connect', data: { token: '12345678' } };
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=tv', '-days', '2', '-keyout', path.join(data, 'k'), '-out', path.join(data, 'c')], { stdio: 'ignore' });
+    const tv = https.createServer({ key: fs.readFileSync(path.join(data, 'k')), cert: fs.readFileSync(path.join(data, 'c')) }).on('upgrade', (q, s) => {
+      asked.push(q.url); const t = Buffer.from(JSON.stringify(answer) + ' '.repeat(200)), h = Buffer.from([0x81, 126, t.length >> 8, t.length & 255]);
+      s.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); s.write(Buffer.concat([h, t.slice(0, 9)])); setTimeout(() => s.write(t.slice(9)), 30);   // in two pieces
+      s.on('data', b => { const n = b[1] & 127, at = n === 126 ? 4 : 2, m = b.slice(at, at + 4); keys.push(JSON.parse(b.slice(at + 4).map((x, i) => x ^ m[i % 4]).toString()).params.DataOfCmd); }); s.on('error', () => {});
+    });
+    await new Promise(r => tv.listen(PORT + 1, '127.0.0.1', r));
+    assert.equal((await call('POST', '/tv/samsung-settings')).status, 403); assert.equal(asked.length, 0);
+    assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: true });
+    assert.deepEqual((await call('POST', '/tv/samsung-settings?quick=1&k=' + KEY)).json, { ok: true });
+    assert.deepEqual(keys, ['KEY_MENU', 'KEY_MENU']); assert.ok(!/token/.test(asked[0]) && /&token=12345678$/.test(asked[1]), asked.join());
+    assert.ok(!/12345678/.test(JSON.stringify([(await call('GET', '/tv/state?k=' + KEY)).json, (await call('GET', '/api/photos')).json])));
+    answer = { event: 'ms.channel.unauthorized' }; assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: false });
+    tv.close(); assert.deepEqual((await call('POST', '/tv/samsung-settings?k=' + KEY)).json, { ok: false }); assert.equal(keys.length, 2);
 
     // Damaged settings do not open the photo page; the TV can.
     fs.writeFileSync(path.join(data, 'tvhome/settings.json'), ''); await restart();

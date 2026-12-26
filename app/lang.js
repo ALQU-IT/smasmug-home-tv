@@ -10,6 +10,7 @@ var Lang = (function () {
     'All apps': 'Tutte le app', 'Apps': 'App', 'Inputs': 'Ingressi', 'Hidden': 'Nascoste',
     'Good morning': 'Buongiorno', 'Good afternoon': 'Buon pomeriggio', 'Good evening': 'Buonasera', 'Good night': 'Buonanotte',
     'Settings': 'Impostazioni', 'Gallery': 'Galleria', 'Live TV': 'TV in diretta',
+    'if the TV asks, choose Allow': 'se la TV lo chiede, scegli Consenti',
     'Opening {0}': 'Apro {0}', 'Switching to {0}': 'Passo a {0}', 'Could not open {0}': 'Impossibile aprire {0}',
     'use the settings button on the remote': 'usa il tasto impostazioni del telecomando',
     'no answer from the TV': 'la TV non risponde', 'not installed': 'non installata', 'refused': 'la TV non lo permette',

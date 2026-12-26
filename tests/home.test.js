@@ -63,6 +63,10 @@ function fakeTizen(o) {
     assert.deepEqual(await grid('gridInputs'), ['Live TV', 'HDMI 1', 'HDMI 2']);
     assert.equal(await page.textContent('#clock'), '21:46'); assert.equal(await page.textContent('#greet'), 'Good evening');
     assert.equal(await page.textContent('#date'), 'Friday 25 December');
+    // The dock's glass is round without being clipped (Samsung TVs do not clip it): its picture's corners are empty.
+    assert.deepEqual(await page.evaluate(() => { const c = document.getElementById('dockGlass'), g = c.getContext('2d'), a = (x, y) => g.getImageData(x, y, 1, 1).data[3], w = c.width - 1, h = c.height - 1;
+      return [a(0, 0), a(w, 0), a(0, h), a(w, h), a(12, 12), a(16, 16), a(w >> 1, 0), a(0, h >> 1), c.width === c.parentNode.offsetWidth]; }), [0, 0, 0, 0, 0, 255, 255, 255, true]);
+
     // Icons: one with its own background fills the tile; the TV's stand-in picture does not count.
     await page.waitForSelector('#dockRow .tile:nth-child(4) .face.fill img');
     await wait(300);

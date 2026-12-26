@@ -12,7 +12,7 @@ var Photos = (function () {
     ['photos/04-night.jpg', '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAkAEADASIAAhEBAxEB/8QAGgAAAgMBAQAAAAAAAAAAAAAAAAQCAwUBBv/EACYQAAICAQIGAQUAAAAAAAAAAAECABEDEiEEEzFBUWEyFCJxkaH/xAAYAQEAAwEAAAAAAAAAAAAAAAAAAQIDBP/EABcRAQEBAQAAAAAAAAAAAAAAAAASEQH/2gAMAwEAAhEDEQA/APG5SFWJ5Tr27RhlLdZHlTpllRUJJrj3jAw+pfixDuIkpRixTR4bCrCpWErtLsZK+pElGHQY8ZEzslUY27FxV/2UPgLb2v7jCkTmXGfmp9bSS8SbrStzJbMuM0G1Hx1lmLiUcDSdJ8HpK0iGqMxPapzmE70ame2Udyt+pJeKpdy4qTqJO2x2oTmsg0SLin1ikfJoDiEdfsGo9940k5zQDTAb+53nY7HWvMSOQ1WgAeSZWchO/NG3YRpLLOyj8zoYhgQahCZNhrYtuxMlqYPsTCEAYkmyTc6tg6gSD6hCBfw7tlvXvXSMhFYWYQluKdf/2Q==']
   ].map(function (p) { return { name: '', url: p[0], small: 'data:image/jpeg;base64,' + p[1] }; });
   var list = BUILT_IN;
-  var index = -1, front = 'bgA', seq = 0, timer = null, seconds = 30, drift = true, fade = null, failures = 0;
+  var index = -1, front = 'bgA', seq = 0, timer = null, seconds = 30, drift = true, fade = null, mix = null, failures = 0;
   function el(id) { return document.getElementById(id); }
 
   function next(step) {
@@ -29,13 +29,13 @@ var Photos = (function () {
       if (my !== seq) return;
       failures = 0;
       var old = el(front), b = el(front = front === 'bgA' ? 'bgB' : 'bgA');
-      b.style.backgroundImage = 'url("' + img.src + '")';
+      b.style.backgroundImage = 'url("' + img.src + '")'; b.style.display = '';
       b.classList.remove('drift'); void b.offsetWidth;
       if (drift) b.classList.add('drift');
       b.classList.add('on');
       old.classList.remove('on');
-      // Faded out: no more moving it, and its memory back.
-      setTimeout(function () { if (el(front) !== old) { old.classList.remove('drift'); old.style.backgroundImage = 'none'; } }, 2000);
+      // Faded out: its layer and memory back.
+      setTimeout(function () { if (el(front) !== old) { old.style.display = 'none'; old.classList.remove('drift'); old.style.backgroundImage = 'none'; } }, 2000);
       frost(photo.small, my);
     }
     // A photo that cannot be shown is skipped; if none can, the built-in ones return.
@@ -64,16 +64,43 @@ var Photos = (function () {
     img.src = url;                   // none: the glass keeps the last photo's colours
   }
   function fadeIn(soft) {            // in step with the photos' cross-fade
-    var targets = ['dockFrost', 'drawerFrost'].map(function (id) { return el(id).getContext('2d'); });
-    var n = fadeIn.done ? 15 : 1, i = 0;
-    fadeIn.done = true;
+    var n = mix ? 15 : 1, i = 0, g;
+    if (!mix) { mix = document.createElement('canvas'); mix.width = 240; mix.height = 135; }
+    g = mix.getContext('2d');
     clearInterval(fade);
     function step() {
-      targets.forEach(function (t) { t.globalAlpha = 1 / (n - i); t.drawImage(soft, 0, 0); });
+      g.globalAlpha = 1 / (n - i); g.drawImage(soft, 0, 0);
+      glass();
       if (++i >= n) clearInterval(fade);
     }
     fade = setInterval(step, 120);
     step();
+  }
+  // The dock's glass is the part of the blurred photo behind it, with its tint,
+  // edge and round corners drawn into the picture: Samsung TVs do not clip a
+  // canvas to a rounded box (its square corners showed). All apps' is darkened.
+  function glass() {
+    var c = el('dockGlass'), dock = c.parentNode, w = dock.offsetWidth, h = dock.offsetHeight, g = c.getContext('2d');
+    var x = dock.offsetLeft, y = dock.offsetParent.offsetTop + dock.offsetTop;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    g.globalCompositeOperation = 'source-over';
+    if (mix) { g.imageSmoothingQuality = 'high'; g.drawImage(mix, x / 8, y / 8, w / 8, h / 8, 0, 0, w, h); }
+    else { g.fillStyle = '#333'; g.fillRect(0, 0, w, h); }
+    g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.24)'; round(g, .5, w, h, 48); g.stroke();
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = '#000'; round(g, 0, w, h, 48); g.fill();
+    if (!mix) return;
+    g = el('drawerGlass').getContext('2d', { alpha: false });
+    g.drawImage(mix, 0, 0);
+    g.fillStyle = 'rgba(12,12,16,.55)'; g.fillRect(0, 0, 240, 135);
+  }
+  function round(g, inset, w, h, r) {
+    var a = inset, b = w - inset, c = h - inset;
+    r -= inset;
+    g.beginPath(); g.moveTo(a + r, a);
+    g.arcTo(b, a, b, c, r); g.arcTo(b, c, a, c, r); g.arcTo(a, c, a, a, r); g.arcTo(a, a, b, a, r);
+    g.closePath();
   }
 
   // The names from the photo page; none: the built-in ones. The photo on
@@ -88,7 +115,7 @@ var Photos = (function () {
   }
   var api = {
     onlost: null,                    // called when none of the user's photos could be shown
-    next: next, set: set,
+    next: next, set: set, glass: glass,
     show: function (name) { list.forEach(function (p, i) { if (p.name === name) { index = i; show(); } }); },
     current: function () { return list[index] ? list[index].name : ''; },
     seconds: function (s) { if (s >= 5 && s !== seconds) { seconds = s; restart(); } },

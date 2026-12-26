@@ -1,5 +1,7 @@
 /* TV Home's look, from the LG version. Written for Chromium 76 (Tizen 6.0):
    no `inset`, no flex `gap`, no aspect-ratio. Only transform and opacity move,
+   what moves has a graphics layer of its own (translateZ, will-change), so that
+   moving the focus redraws two tiles and not the screen,
    and the frosted glass is a small blurred copy of the photo (photos.js), not
    a live backdrop blur, which TV graphics chips are slow at. */
 @font-face { font-family: "TV Home"; font-weight: 200; src: url("fonts/InterDisplay-ExtraLight.woff2") format("woff2"); }
@@ -27,21 +29,18 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 .photo-only .shade { opacity: 0; }
 
 /* --- clock, greeting, date --------------------------------------------------- */
-header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgba(0,0,0,.3); transition: opacity .4s ease; }
+header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgba(0,0,0,.3); transition: opacity .4s ease; will-change: opacity; }
 .clock { font-size: 190px; font-weight: 200; letter-spacing: -4px; line-height: 1; margin-left: -10px; font-feature-settings: "tnum"; }
 .greet { font-size: 46px; font-weight: 600; margin-top: 26px; line-height: 1.2; }
 .date { font-size: 30px; color: var(--muted); margin-top: 8px; }
 .drawer-open header, .photo-only header { opacity: 0; }
 
 /* --- dock ---------------------------------------------------------------------- */
-.dock-wrap { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; transition: transform .55s var(--ease), opacity .4s ease; }
+.dock-wrap { position: absolute; left: 0; right: 0; bottom: 136px; text-align: center; transition: transform .55s var(--ease), opacity .4s ease; will-change: transform, opacity; }
 .drawer-open .dock-wrap { transform: translateY(70px); opacity: 0; }
 .photo-only .dock-wrap { transform: translateY(140px); opacity: 0; }
 .dock { position: relative; display: inline-block; padding: 30px 46px; vertical-align: bottom; }
-.glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 48px; overflow: hidden; background: #333; }
-.glass::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 48px;
-  background: rgba(255,255,255,.15); box-shadow: inset 0 0 0 1px var(--edge); }
-.frost { position: absolute; width: 1920px; height: 1080px; display: block; }
+.glass { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }   /* drawn by photos.js, round corners included */
 .row { position: relative; display: flex; }
 .row .tile + .tile { margin-left: var(--gap); }
 .more { position: absolute; left: 0; right: 0; top: 100%; margin-top: 62px; font-size: 22px; font-weight: 600; opacity: .8;
@@ -49,23 +48,23 @@ header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgb
 .more svg { width: 26px; height: 26px; margin-right: 8px; }
 
 /* --- tiles --------------------------------------------------------------------- */
-.tile { position: relative; width: var(--w); height: var(--h); flex: none; cursor: pointer; transition: transform .28s var(--ease); }
+.tile { position: relative; width: var(--w); height: var(--h); flex: none; cursor: pointer; transform: translateZ(0); transition: transform .28s var(--ease); }
 .face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: var(--r); overflow: hidden;
   display: flex; align-items: center; justify-content: center; background: #2a2a30; }
 .tile::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
 .tile::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r); opacity: 0;
-  box-shadow: inset 0 0 0 3px #fff, 0 18px 36px rgba(0,0,0,.5); transition: opacity .2s ease; pointer-events: none; }
+  box-shadow: inset 0 0 0 3px #fff, 0 18px 36px rgba(0,0,0,.5); pointer-events: none; }
 .face img { display: block; max-width: 64%; max-height: 74%; object-fit: contain; }
 .face.fill img { max-width: 100%; max-height: none; height: 100%; }
 .face.plain img { border-radius: 14%; }
 .face svg { width: 100%; height: 100%; display: block; }
 .word { padding: 0 8%; font-weight: 600; line-height: 1.12; text-align: center; overflow: hidden; max-height: 86%; font-size: calc(var(--h) * var(--fs, .22)); }
 .label { position: absolute; left: 50%; top: 100%; margin-top: 22px; transform: translateX(-50%); white-space: nowrap;
-  font-size: 25px; font-weight: 600; opacity: 0; transition: opacity .22s ease; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
+  font-size: 25px; font-weight: 600; opacity: 0; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
 .dock .label { margin-top: 44px; }
-.tile.focus { transform: translateY(-8px) scale(1.08); z-index: 3; }
+.tile.focus { transform: translate3d(0, -8px, 0) scale(1.08); }   /* no z-index: a change of it repaints the whole dock */
 .tile.focus::after, .tile.focus .label { opacity: 1; }
-.tile.lifted { animation: wiggle .32s ease-in-out infinite alternate; }
+.tile.lifted { z-index: 3; animation: wiggle .32s ease-in-out infinite alternate; }
 .tile.lifted::after { box-shadow: inset 0 0 0 4px #ffd34d, 0 30px 50px rgba(0,0,0,.6); }
 @keyframes wiggle { from { transform: translateY(-12px) scale(1.1) rotate(-1.4deg); } to { transform: translateY(-12px) scale(1.1) rotate(1.4deg); } }
 
@@ -73,9 +72,7 @@ header { position: absolute; left: 112px; top: 92px; text-shadow: 0 2px 24px rgb
 .drawer { --w: 204px; --h: 122px; --r: 22px; position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
   transform: translateY(100%); visibility: hidden; transition: transform .6s var(--ease), visibility 0s .6s; will-change: transform; background: #15151a; }
 .drawer-open .drawer { transform: none; visibility: visible; transition: transform .6s var(--ease), visibility 0s; }
-.drawer .frost { left: 0; top: 0; }
-.drawer-dim { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: rgba(12,12,16,.55); }
-.drawer-scroll { position: absolute; left: 112px; top: 96px; width: 1700px; transition: transform .45s var(--ease); }
+.drawer-scroll { position: absolute; left: 112px; top: 96px; width: 1700px; transition: transform .45s var(--ease); will-change: transform; }
 .drawer h2 { margin: 0 0 34px; font-size: 30px; font-weight: 600; color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(7, var(--w)); grid-gap: 70px 42px; margin-bottom: 84px; }
 .hidden-grid .tile:not(.focus) .face { opacity: .45; }

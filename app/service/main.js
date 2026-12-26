@@ -2,7 +2,8 @@
 // on Tizen 6 and up) next to the Home page. Adapted from TV Home for LG.
 //
 // One small web server on port 8651 with two sides:
-//   /tv/...   the Home page on this TV: photos and settings. Only from the TV
+//   /tv/...   the Home page on this TV: photos, settings, and opening Samsung's
+//             settings. Only from the TV
 //             itself and only with the Home page's key.
 //   the rest  the photo page for phones on the home network: add, reorder and
 //             remove photos, and a few settings. It can do nothing else: no
@@ -16,6 +17,8 @@ var fs = require('fs');
 var path = require('path');
 var os = require('os');
 var crypto = require('crypto');
+var remote = null;
+try { remote = require('./remote.js'); } catch (e) { log('no network remote: ' + e.message); }
 
 var args = process.argv.slice(2);
 function arg(name, def) { var i = args.indexOf(name); return i !== -1 && args[i + 1] ? args[i + 1] : def; }
@@ -69,7 +72,7 @@ function removeParts() {                    // left by a power cut
   });
 }
 
-// settings: name, lang ('' = as the device, en, it), inputs, photoSeconds, photoOrder, photoPassword (a hash), tvKey (a hash)
+// settings: name, lang ('' = as the device, en, it), inputs, photoSeconds, photoOrder, photoPassword (a hash), tvKey (a hash), remoteToken
 var settings = {};
 // Damaged settings may have held a password: the photo page then stays locked
 // (nothing matches this one) until it is removed on the TV.
@@ -215,6 +218,14 @@ function tvSide(req, res, url, query) {
   }
   if (req.method === 'POST' && url === '/tv/lang') {
     return jsonBody(req, res, function (b) { settings.lang = b.lang; settings.lang = language(); saveSettings(); send(res, 200, tvState(), cors); });
+  }
+  if (req.method === 'POST' && url === '/tv/samsung-settings') {
+    if (!remote) return send(res, 200, { ok: false }, cors);
+    return remote.menu([Number(arg('--remote', 8002)), Number(arg('--remote-plain', 8001))], settings.remoteToken, query.quick ? 4000 : 30000, function (err, token) {
+      if (token && token !== settings.remoteToken) { settings.remoteToken = token; saveSettings(); }
+      if (err) log('network remote: ' + err.message);
+      send(res, 200, { ok: !err }, cors);
+    });
   }
   if (req.method === 'POST' && url === '/tv/password') {   // forgotten: removed with the remote
     return jsonBody(req, res, function (b) {

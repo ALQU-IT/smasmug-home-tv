@@ -63,7 +63,7 @@ var TV = (function () {
       return (a === -1 ? 99 : a) - (b === -1 ? 99 : b) || x.name.localeCompare(y.name);
     });
     // Samsung's own settings menu; the TV does not list it as an app.
-    out.push({ key: 'tv-settings', id: 'org.tizen.menu', name: T('Settings'), kind: 'app', svg: ICONS.gear, color: '#5b6270', hint: 'use the settings button on the remote' });
+    out.push({ key: 'tv-settings', id: 'org.tizen.menu', name: T('Settings'), kind: 'settings', svg: ICONS.gear, color: '#5b6270', hint: 'use the settings button on the remote' });
     if (home) out.push({ key: 'samsung-home', id: home.id, ids: [home.id].concat(SAMSUNG_HOME.filter(function (x) { return x !== home.id; })), name: 'Samsung Home', kind: 'app', svg: ICONS.home, color: '#2f4f9e' });
     return out;
   }
@@ -102,6 +102,16 @@ var TV = (function () {
       var id = ids[i++], done = once(10000, function (e) { if (e) next(e); else cb(null); });
       try { tizen.application.launch(id, function () { done(null); }, function (e) { done(e || new Error('refused')); }); } catch (e) { done(e); }
     })();
+  }
+
+  // Samsung's full settings: the remote's Menu key, sent by the photo service.
+  // The TV asks once to allow that. If it does not work, its small settings bar.
+  function openSettings(t, cb) {
+    if (!base) return launch(t, cb);
+    request('POST', base + '/tv/samsung-settings' + (store('settings-asked') ? '?quick=1' : ''), null, function (st, r) {
+      store('settings-asked', true);
+      if (r && r.ok) cb(null); else launch(t, cb);
+    }, 65000);
   }
 
   // ---- inputs -----------------------------------------------------------------------
@@ -236,10 +246,10 @@ var TV = (function () {
   }
   var base = null, addresses = [];
 
-  function request(method, url, data, cb) {
+  function request(method, url, data, cb, ms) {
     var x = new XMLHttpRequest();
     x.open(method, url + (url.indexOf('?') === -1 ? '?' : '&') + 'k=' + key, true);
-    x.timeout = 4000;
+    x.timeout = ms || 4000;
     x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} cb(x.status, r); };
     x.onerror = x.ontimeout = function () { cb(0, null); };
     x.send(data ? JSON.stringify(data) : null);   // as text/plain: no CORS preflight
@@ -303,7 +313,7 @@ var TV = (function () {
   }
 
   return {
-    real: REAL, store: store, apps: apps, onAppsChanged: onAppsChanged, launch: launch, inputs: inputs, openInput: openInput, icon: icon, connect: connect,
+    real: REAL, store: store, apps: apps, onAppsChanged: onAppsChanged, launch: launch, openSettings: openSettings, inputs: inputs, openInput: openInput, icon: icon, connect: connect,
     post: function (path, data, cb) { if (!base) return cb(null); request('POST', base + path, data, function (st, r) { cb(st === 200 ? r : null); }); },
     photoUrl: function (name) { return base + '/tv/photo?name=' + encodeURIComponent(name) + '&k=' + key; },
     address: function () { return addresses[0] || ''; }
