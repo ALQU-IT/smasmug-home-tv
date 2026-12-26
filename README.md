@@ -18,7 +18,7 @@ Without Vetro, TV Home still runs, but only as an app you open yourself: the Hom
 
 Needs Tizen 6.0 or newer (about 2021 on), the same as Vetro. Vetro does not get root on every model and firmware:
 check its [compatibility list](https://github.com/andrearicci93/vetro#compatibility) first.
-**Not yet tried on a real TV** - see [What is tested](#what-is-tested).
+It runs on a real Samsung TV; other models may behave differently - see [What is tested](#what-is-tested).
 
 ## Install
 
@@ -118,10 +118,13 @@ in the **TV Home** tile or on the photo page: that one then counts for both. The
 
 ## What is tested
 
+On one Samsung TV, versions up to 1.3.1 were installed and used, with a photo added from a phone. Version 1.4.0 has not been
+confirmed on a TV yet.
+
 `npm test` drives the Home screen with the remote's keys against a stand-in for Samsung's API, together with the real
 photo service and phone page. It also ran on Chromium 76 and Node.js 12, the generation in Tizen 6 TVs, and Vetro's own
-check accepts the app as a custom launcher. Only a real TV can show: installing and signing, the icons, switching
-to HDMI, opening Settings, starting the photo service, and how smoothly it runs.
+check accepts the app as a custom launcher. What can differ from one TV model to another: the icons, switching to HDMI, which
+menu the Settings tile opens, and how smoothly it runs.
 
 ## Development
 
